@@ -1,7 +1,8 @@
-import { useEffect, useState, useContext } from "react";
+import { useCallback, useState, useContext } from "react";
+import { useRequestEffect } from "../api/useRequestEffect";
 import { useParams, Link } from "react-router-dom";
-import { AuthContext } from "../context/AuthContext";
-import api from "../api/axios";
+import { AuthContext } from "../context/auth";
+import api, { assetUrl } from "../api/axios";
 import { toast } from "react-toastify";
 
 function ProductDetails() {
@@ -12,27 +13,22 @@ function ProductDetails() {
   const [orderedProductIds, setOrderedProductIds] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    fetchProduct();
-    if (user) fetchUserOrders();
-  }, [id, user]);
-
-  const fetchProduct = async () => {
+  const fetchProduct = useCallback(async (signal) => {
     try {
-      setLoading(true);
-      const res = await api.get(`/products/${id}`);
+      const res = await api.get(`/products/${id}`, { signal });
       setProduct(res.data);
     } catch (error) {
-      console.error(error);
-      toast.error("Failed to fetch product details");
+      if (signal?.aborted) return;
+      setProduct(null);
+      toast.error(error.response?.data?.message || "Failed to fetch product details");
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  };
+  }, [id]);
 
-  const fetchUserOrders = async () => {
+  const fetchUserOrders = useCallback(async (signal) => {
     try {
-      const res = await api.get("/orders/my-orders");
+      const res = await api.get("/orders/my-orders", { signal });
 
       const ids = res.data
         .filter(order =>
@@ -42,10 +38,15 @@ function ProductDetails() {
         .map(order => order.product?._id);
 
       setOrderedProductIds(ids);
-    } catch (error) {
-      console.error(error);
+    } catch {
+      if (!signal?.aborted) toast.error("Could not load marketplace data");
     }
-  };
+  }, []);
+
+  useRequestEffect(useCallback(signal => {
+    void fetchProduct(signal);
+    if (user) void fetchUserOrders(signal);
+  }, [fetchProduct, fetchUserOrders, user]));
 
   const handleBuy = async () => {
     try {
@@ -86,7 +87,7 @@ function ProductDetails() {
           <div className="glass-panel" style={{ padding: '1rem', background: 'rgba(0,0,0,0.2)' }}>
             {product.image ? (
               <img
-                src={`http://localhost:5000/${product.image}`}
+                src={assetUrl(product.image)}
                 alt={product.product_name}
                 style={{ width: '100%', borderRadius: '8px', objectFit: 'cover' }}
               />
@@ -132,6 +133,8 @@ function ProductDetails() {
                 <Link to="/login" className="btn btn-secondary w-full" style={{ padding: '1rem' }}>
                   Login to Buy
                 </Link>
+              ) : !user.emailVerified ? (
+                <Link to="/profile" className="btn btn-secondary w-full">Verify campus email</Link>
               ) : alreadyOrdered ? (
                 <button disabled className="btn w-full" style={{ background: 'rgba(255,255,255,0.1)', padding: '1rem' }}>
                   Already Ordered
@@ -144,11 +147,11 @@ function ProductDetails() {
                 <button disabled className="btn w-full" style={{ background: 'rgba(255,255,255,0.1)', padding: '1rem' }}>
                   Your Product
                 </button>
-              ) : (
+              ) : product.approval_status === "Approved" && user.role === "student" ? (
                 <button onClick={handleBuy} className="btn w-full" style={{ padding: '1rem', fontSize: '1.2rem' }}>
                   Buy Now
                 </button>
-              )}
+              ) : null}
             </div>
             
           </div>

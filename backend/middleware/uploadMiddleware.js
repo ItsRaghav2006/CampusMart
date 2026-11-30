@@ -1,15 +1,7 @@
 const multer = require("multer");
-const path = require("path");
+const { MAX_UPLOAD } = require("../services/images");
 
-const storage = multer.diskStorage({
-  destination: function (req, file, cb) {
-    cb(null, "uploads/");
-  },
-  filename: function (req, file, cb) {
-    cb(null, Date.now() + path.extname(file.originalname));
-  }
+module.exports = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_UPLOAD, files: 1, fields: 8, parts: 10, fieldNameSize: 32, fieldSize: 8192 }
 });
-
-const upload = multer({ storage });
-
-module.exports = upload;

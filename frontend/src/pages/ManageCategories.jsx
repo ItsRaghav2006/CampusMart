@@ -1,23 +1,23 @@
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
+import { useRequestEffect } from "../api/useRequestEffect";
 import api from "../api/axios";
 import { toast } from "react-toastify";
 
 function ManageCategories() {
+  const [loadFailed, setLoadFailed] = useState(false);
   const [categories, setCategories] = useState([]);
   const [name, setName] = useState("");
 
-  useEffect(() => {
-    fetchCategories();
+  const fetchCategories = useCallback(async (signal) => {
+    try {
+      const res = await api.get("/categories", { signal });
+      setCategories(res.data);
+    } catch {
+      if (!signal?.aborted) setLoadFailed(true);
+    }
   }, []);
 
-  const fetchCategories = async () => {
-    try {
-      const res = await api.get("/categories");
-      setCategories(res.data);
-    } catch (error) {
-      console.error(error);
-    }
-  };
+  useRequestEffect(fetchCategories);
 
   const handleAdd = async () => {
     if (!name.trim()) return;
@@ -37,10 +37,12 @@ function ManageCategories() {
       await api.delete(`/categories/${id}`);
       toast.success("Category deleted");
       fetchCategories();
-    } catch (error) {
+    } catch {
       toast.error("Error deleting category");
     }
   };
+
+  if (loadFailed) return <p role="alert">Could not load this page. Refresh to try again.</p>;
 
   return (
     <div className="container mt-8 flex justify-center">

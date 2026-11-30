@@ -1,26 +1,19 @@
-const express = require("express");
+const router = require("express").Router();
 const adminOnly = require("../middleware/adminMiddleware");
-const { 
-  addProduct, 
-  getApprovedProducts, 
-  updateApprovalStatus,
-  getPendingProducts,
-  deleteProduct,
-  getSingleProduct,
-  updateProduct,
-  getAllProductsAdmin
-} = require("../controllers/productController");
+const controller = require("../controllers/productController");
 const protect = require("../middleware/authMiddleware");
 const upload = require("../middleware/uploadMiddleware");
+const { validate, params, schemas } = require("../validation/schemas");
 
-const router = express.Router();
-router.post("/add", protect, upload.single("image"), addProduct);
-router.get("/", getApprovedProducts);
-router.put("/approve/:id", protect, adminOnly, updateApprovalStatus);
-router.get("/pending", protect, adminOnly, getPendingProducts);
-router.delete("/:id", protect, deleteProduct);
-router.put("/:id", protect, upload.single("image"), updateProduct);
-router.get("/:id", getSingleProduct);
-router.put("/:id", protect, updateProduct);
-router.get("/admin/all", protect, adminOnly, getAllProductsAdmin);
+const verified = protect.verifiedCampus;
+router.post("/add", protect, protect.verifiedStudent, upload.single("image"), validate({ body: schemas.listing }), controller.addProduct);
+router.get("/", validate({ query: schemas.catalog }), controller.getApprovedProducts);
+router.put("/approve/:id", protect, adminOnly, validate({ params: params(), body: schemas.approve }), controller.updateApprovalStatus);
+router.get("/pending", protect, adminOnly, validate(), controller.getPendingProducts);
+router.get("/admin/all", protect, adminOnly, validate(), controller.getAllProductsAdmin);
+router.delete("/:id", protect, verified, validate({ params: params() }), controller.deleteProduct);
+const validateEdit = validate({ params: params(), body: schemas.editListing });
+router.put("/:id", protect, verified, validateEdit, controller.requireListingOwner,
+  upload.single("image"), validateEdit, controller.updateProduct);
+router.get("/:id", protect.optional, validate({ params: params() }), controller.getSingleProduct);
 module.exports = router;

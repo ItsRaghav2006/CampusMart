@@ -1,7 +1,7 @@
 import { useContext, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import api from "../api/axios";
-import { AuthContext } from "../context/AuthContext";
+import { AuthContext } from "../context/auth";
 import { toast } from "react-toastify";
 
 function Login() {
@@ -17,11 +17,11 @@ function Login() {
     e.preventDefault();
 
     try {
-      const res = await api.post("/auth/login", form);
+      const res = await api.post("/auth/login", form, { anonymous: true });
 
       login(res.data.user, res.data.token);
       toast.success("Logged in successfully!");
-      navigate("/");
+      navigate(res.data.user.emailVerified ? "/" : "/profile");
     } catch (error) {
       toast.error(error.response?.data?.message || "Login failed");
     }
@@ -60,6 +60,7 @@ function Login() {
         </form>
         
         <div className="text-center mt-6 text-muted" style={{ fontSize: '0.9rem' }}>
+          <p><Link to="/request-password-reset">Forgot your password?</Link></p>
           Don't have an account? <Link to="/register" style={{ fontWeight: 600 }}>Register</Link>
         </div>
       </div>

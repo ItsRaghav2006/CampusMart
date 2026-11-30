@@ -1,21 +1,23 @@
-import { useEffect, useState } from "react";
-import api from "../api/axios";
+import { useCallback, useState } from "react";
+import { useRequestEffect } from "../api/useRequestEffect";
+import api, { assetUrl } from "../api/axios";
 
 function SellerOrders() {
+  const [loadFailed, setLoadFailed] = useState(false);
   const [orders, setOrders] = useState([]);
 
-  useEffect(() => {
-    fetchSellerOrders();
+  const fetchSellerOrders = useCallback(async (signal) => {
+    try {
+      const res = await api.get("/orders/seller-orders", { signal });
+      setOrders(res.data);
+    } catch {
+      if (!signal?.aborted) setLoadFailed(true);
+    }
   }, []);
 
-  const fetchSellerOrders = async () => {
-    try {
-      const res = await api.get("/orders/seller-orders");
-      setOrders(res.data);
-    } catch (error) {
-      console.error("Error fetching seller orders:", error);
-    }
-  };
+  useRequestEffect(fetchSellerOrders);
+
+  if (loadFailed) return <p role="alert">Could not load this page. Refresh to try again.</p>;
 
   return (
     <div className="container mt-8">
@@ -35,7 +37,7 @@ function SellerOrders() {
               <div style={{ width: '120px', height: '120px', borderRadius: '8px', overflow: 'hidden', background: 'rgba(0,0,0,0.2)', flexShrink: 0 }}>
                 {order.product?.image ? (
                   <img
-                    src={`http://localhost:5000/${order.product.image}`}
+                    src={assetUrl(order.product.image)}
                     alt="product"
                     style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                   />

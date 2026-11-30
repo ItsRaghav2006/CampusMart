@@ -11,16 +11,8 @@ const defaultCategories = [
 ];
 
 const seedCategories = async () => {
-  try {
-    for (let name of defaultCategories) {
-      const exists = await Category.findOne({ name });
-      if (!exists) {
-        await Category.create({ name });
-      }
-    }
-    console.log("Default categories checked/inserted");
-  } catch (error) {
-    console.log("Category seeding error:", error.message);
+  for (const name of defaultCategories) {
+    await Category.updateOne({ name }, { $setOnInsert: { name } }, { upsert: true });
   }
 };
 

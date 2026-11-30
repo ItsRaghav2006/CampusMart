@@ -13,7 +13,9 @@ const productSchema = new mongoose.Schema(
     },
     price: {
       type: Number,
-      required: true
+      required: true,
+      min: 0.01,
+      max: 10000000
     },
     description: {
       type: String
@@ -43,5 +45,8 @@ const productSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+productSchema.index({ approval_status: 1, category: 1, createdAt: -1 });
+productSchema.index({ seller: 1 });
 
 module.exports = mongoose.model("Product", productSchema);

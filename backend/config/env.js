@@ -1,0 +1,51 @@
+const { z } = require("zod");
+const path = require("node:path");
+
+const origin = z.string().refine(value => {
+  try {
+    const url = new URL(value);
+    return ["http:", "https:"].includes(url.protocol) && url.origin === value;
+  } catch { return false; }
+});
+const csv = item => z.string().transform(value => value.split(",").map(part => part.trim())).pipe(z.array(item).min(1));
+const schema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  MONGO_URI: z.string().regex(/^mongodb(\+srv)?:\/\/[^\s]+$/),
+  JWT_SECRET: z.string().min(32).refine(value => !/^replace[-_]/i.test(value)),
+  PORT: z.coerce.number().int().min(1).max(65535).default(5000),
+  HOST: z.string().default("127.0.0.1"),
+  APP_ORIGIN: origin,
+  CORS_ORIGINS: csv(origin),
+  CAMPUS_EMAIL_DOMAINS: csv(z.string().toLowerCase().regex(/^(?:[a-z0-9-]+\.)+[a-z]{2,}$/)),
+  MAIL_MODE: z.enum(["local", "smtp"]).default("local"),
+  SMTP_HOST: z.string().min(1).optional(),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+  SMTP_USER: z.string().min(1).optional(),
+  SMTP_PASSWORD: z.string().min(1).optional(),
+  MAIL_FROM: z.email().optional(),
+  UPLOAD_DIR: z.string().optional(),
+  MAIL_DIR: z.string().optional()
+});
+
+function loadConfig(env = process.env) {
+  const result = schema.safeParse(env);
+  if (!result.success) {
+    throw new Error("Invalid configuration keys: " + [...new Set(result.error.issues.map(issue => issue.path.join(".")))].join(", "));
+  }
+  const config = result.data;
+  if (config.NODE_ENV === "production" && (config.MAIL_MODE !== "smtp" || !config.APP_ORIGIN.startsWith("https://") || config.CORS_ORIGINS.some(url => !url.startsWith("https://")))) {
+    throw new Error("Production requires SMTP and HTTPS for APP_ORIGIN and CORS_ORIGINS");
+  }
+  if (config.MAIL_MODE === "smtp" && (!config.SMTP_HOST || !config.MAIL_FROM || Boolean(config.SMTP_USER) !== Boolean(config.SMTP_PASSWORD))) {
+    throw new Error("SMTP requires SMTP_HOST, MAIL_FROM and paired SMTP_USER / SMTP_PASSWORD when authentication is enabled");
+  }
+  config.UPLOAD_DIR = path.resolve(config.UPLOAD_DIR ?? path.join(__dirname, "../uploads"));
+  config.MAIL_DIR = path.resolve(config.MAIL_DIR ?? path.join(__dirname, "../.mail"));
+  const relative = path.relative(config.UPLOAD_DIR, config.MAIL_DIR);
+  if (!relative || (!relative.startsWith(".." + path.sep) && relative !== ".." && !path.isAbsolute(relative))) {
+    throw new Error("MAIL_DIR must be outside UPLOAD_DIR");
+  }
+  return config;
+}
+
+module.exports = { loadConfig };

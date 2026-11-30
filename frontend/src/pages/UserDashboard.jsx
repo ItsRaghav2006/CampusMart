@@ -1,42 +1,34 @@
-import { useEffect, useState } from "react";
-import api from "../api/axios";
+import { useCallback, useState } from "react";
+import { useRequestEffect } from "../api/useRequestEffect";
+import api, { assetUrl } from "../api/axios";
 import { toast } from "react-toastify";
 
 function UserDashboard() {
+  const [loadFailed, setLoadFailed] = useState(false);
   const [orders, setOrders] = useState([]);
 
-  useEffect(() => {
-    fetchOrders();
+  const fetchOrders = useCallback(async (signal) => {
+    try {
+      const res = await api.get("/orders/my-orders", { signal });
+      setOrders(res.data);
+    } catch {
+      if (!signal?.aborted) setLoadFailed(true);
+    }
   }, []);
 
-  const fetchOrders = async () => {
-    try {
-      const res = await api.get("/orders/my-orders");
-      setOrders(res.data);
-    } catch (error) {
-      console.error(error);
-    }
-  };
-
-  const handlePayment = async (orderId) => {
-    try {
-      await api.put(`/orders/pay/${orderId}`);
-      toast.success("Pickup confirmed. Order completed!");
-      fetchOrders();
-    } catch (error) {
-      toast.error("Payment failed");
-    }
-  };
+  useRequestEffect(fetchOrders);
 
   const handleCancel = async (orderId) => {
     try {
       await api.put(`/orders/cancel/${orderId}`);
       toast.info("Order cancelled");
       fetchOrders();
-    } catch (error) {
+    } catch {
       toast.error("Cancellation failed");
     }
   };
+
+  if (loadFailed) return <p role="alert">Could not load this page. Refresh to try again.</p>;
 
   return (
     <div className="container mt-8">
@@ -56,7 +48,7 @@ function UserDashboard() {
               <div style={{ width: '120px', height: '120px', borderRadius: '8px', overflow: 'hidden', background: 'rgba(0,0,0,0.2)', flexShrink: 0 }}>
                 {order.product?.image ? (
                   <img
-                    src={`http://localhost:5000/${order.product.image}`}
+                    src={assetUrl(order.product.image)}
                     alt="product"
                     style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                   />
@@ -88,16 +80,6 @@ function UserDashboard() {
                 </div>
 
                 <div className="flex gap-2">
-                  {/* Pay Button */}
-                  {order.payment_status === "Pending" && order.order_status === "Placed" && (
-                    <button
-                      onClick={() => handlePayment(order._id)}
-                      className="btn btn-success px-4 py-2"
-                    >
-                      Confirm Pickup
-                    </button>
-                  )}
-
                   {/* Cancel Button */}
                   {order.order_status === "Placed" && order.payment_status === "Pending" && (
                     <button

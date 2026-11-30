@@ -1,7 +1,8 @@
+import { assetUrl } from "../api/axios";
 import { Link } from "react-router-dom";
 import { useContext, useState } from "react";
-import { AuthContext } from "../context/AuthContext";
-import { ThemeContext } from "../context/ThemeContext";
+import { AuthContext } from "../context/auth";
+import { ThemeContext } from "../context/theme";
 
 function Navbar() {
   const { user, logout } = useContext(AuthContext);
@@ -34,13 +35,13 @@ function Navbar() {
           </>
         ) : (
           <div className="flex items-center gap-6">
-            {user.role === "admin" && (
+            {user.role === "admin" && user.emailVerified && (
               <Link to="/admin">Admin Panel</Link>
             )}
             
             {user.role === "student" && (
               <>
-                <Link to="/add-product">Add Product</Link>
+                {user.emailVerified && <Link to="/add-product">Add Product</Link>}
                 <Link to="/seller-orders">Orders</Link>
               </>
             )}
@@ -53,7 +54,7 @@ function Navbar() {
               >
                 {user.profile_image ? (
                   <img
-                    src={`http://localhost:5000/${user.profile_image}`}
+                    src={assetUrl(user.profile_image)}
                     alt="Profile"
                     style={{
                       width: "36px",

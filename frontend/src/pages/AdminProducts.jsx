@@ -1,23 +1,22 @@
-import { useEffect, useState } from "react";
-import api from "../api/axios";
+import { useCallback, useState } from "react";
+import { useRequestEffect } from "../api/useRequestEffect";
+import api, { assetUrl } from "../api/axios";
 import { toast } from "react-toastify";
 
 function AdminProducts() {
   const [products, setProducts] = useState([]);
 
-  useEffect(() => {
-    fetchProducts();
-  }, []);
-
-  const fetchProducts = async () => {
+  const fetchProducts = useCallback(async (signal) => {
     try {
-      const res = await api.get("/products/admin/all");
+      const res = await api.get("/products/admin/all", { signal });
       setProducts(res.data);
-    } catch (error) {
-      console.error(error);
+    } catch {
+      if (signal?.aborted) return;
       toast.error("Failed to load products");
     }
-  };
+  }, []);
+
+  useRequestEffect(fetchProducts);
 
   const handleDelete = async (id) => {
     if (!window.confirm("Delete this product?")) return;
@@ -26,7 +25,7 @@ function AdminProducts() {
       await api.delete(`/products/${id}`);
       toast.success("Product deleted");
       fetchProducts();
-    } catch (error) {
+    } catch {
       toast.error("Error deleting product");
     }
   };
@@ -36,7 +35,7 @@ function AdminProducts() {
       await api.put(`/products/approve/${id}`, { status: "Approved" });
       toast.success("Product approved");
       fetchProducts();
-    } catch (error) {
+    } catch {
       toast.error("Error approving product");
     }
   };
@@ -56,7 +55,7 @@ function AdminProducts() {
               <div className="card-img-container">
                 {product.image ? (
                   <img
-                    src={`http://localhost:5000/${product.image}`}
+                    src={assetUrl(product.image)}
                     alt={product.product_name}
                     className="card-img"
                   />

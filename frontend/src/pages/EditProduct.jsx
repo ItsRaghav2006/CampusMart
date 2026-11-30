@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
+import { useRequestEffect } from "../api/useRequestEffect";
 import { useParams, useNavigate } from "react-router-dom";
 import api from "../api/axios";
 import { toast } from "react-toastify";
@@ -16,26 +17,25 @@ function EditProduct() {
   meeting_location: ""
 });
 
-  useEffect(() => {
-    fetchProduct();
-  }, []);
-
-  const fetchProduct = async () => {
+  const fetchProduct = useCallback(async (signal) => {
     try {
-      const res = await api.get(`/products/${id}`);
+      const res = await api.get(`/products/${id}`, { signal });
 
       setForm({
         product_name: res.data.product_name,
         price: res.data.price,
-        description: res.data.description,
+        description: res.data.description ?? "",
         product_condition: res.data.product_condition,
         meeting_location: res.data.meeting_location
       });
 
-    } catch (error) {
+    } catch {
+      if (signal?.aborted) return;
       toast.error("Failed to load product");
     }
-  };
+  }, [id]);
+
+  useRequestEffect(fetchProduct);
 
   const handleChange = (e) => {
     setForm({ ...form, [e.target.name]: e.target.value });
@@ -52,7 +52,7 @@ function EditProduct() {
       navigate("/");
 
     } catch (error) {
-      toast.error("Error updating product");
+      toast.error(error.response?.data?.message || "Error updating product");
     }
   };
 
@@ -83,6 +83,8 @@ function EditProduct() {
       <input
         name="price"
         type="number"
+        min="0.01"
+        step="0.01"
         value={form.price}
         onChange={handleChange}
         placeholder="Price"

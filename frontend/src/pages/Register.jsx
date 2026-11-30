@@ -20,8 +20,8 @@ function Register() {
     e.preventDefault();
 
     try {
-      await api.post("/auth/register", form);
-      toast.success("Registration successful! Please login.");
+      const { data } = await api.post("/auth/register", form, { anonymous: true });
+      toast.success(data.message);
       navigate("/login");
     } catch (error) {
       toast.error(error.response?.data?.message || "Error registering");
@@ -60,6 +60,7 @@ function Register() {
             <input 
               name="password" 
               type="password" 
+              minLength={10}
               placeholder="••••••••" 
               onChange={handleChange} 
               required 

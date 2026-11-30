@@ -1,23 +1,22 @@
-import { useEffect, useState } from "react";
-import api from "../api/axios";
+import { useCallback, useState } from "react";
+import { useRequestEffect } from "../api/useRequestEffect";
+import api, { assetUrl } from "../api/axios";
 import { toast } from "react-toastify";
 
 function AdminOrders() {
   const [orders, setOrders] = useState([]);
 
-  useEffect(() => {
-    fetchOrders();
-  }, []);
-
-  const fetchOrders = async () => {
+  const fetchOrders = useCallback(async (signal) => {
     try {
-      const res = await api.get("/orders/admin/all");
+      const res = await api.get("/orders/admin/all", { signal });
       setOrders(res.data);
-    } catch (error) {
-      console.error(error);
+    } catch {
+      if (signal?.aborted) return;
       toast.error("Failed to fetch orders");
     }
-  };
+  }, []);
+
+  useRequestEffect(fetchOrders);
 
   return (
     <div className="container mt-8">
@@ -34,7 +33,7 @@ function AdminOrders() {
               <div className="card-img-container">
                 {order.product?.image ? (
                   <img
-                    src={`http://localhost:5000/${order.product.image}`}
+                    src={assetUrl(order.product.image)}
                     alt={order.product.product_name}
                     className="card-img"
                   />

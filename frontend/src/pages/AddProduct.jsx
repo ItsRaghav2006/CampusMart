@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
+import { useRequestEffect } from "../api/useRequestEffect";
 import api from "../api/axios";
 import { toast } from "react-toastify";
 
 function AddProduct() {
+  const [loadFailed, setLoadFailed] = useState(false);
   const [form, setForm] = useState({
     product_name: "",
     price: "",
@@ -15,18 +17,16 @@ function AddProduct() {
   const [image, setImage] = useState(null);
   const [categories, setCategories] = useState([]);
 
-  useEffect(() => {
-    fetchCategories();
+  const fetchCategories = useCallback(async (signal) => {
+    try {
+      const res = await api.get("/categories", { signal });
+      setCategories(res.data);
+    } catch {
+      if (!signal?.aborted) setLoadFailed(true);
+    }
   }, []);
 
-  const fetchCategories = async () => {
-    try {
-      const res = await api.get("/categories");
-      setCategories(res.data);
-    } catch (error) {
-      console.error(error);
-    }
-  };
+  useRequestEffect(fetchCategories);
 
   const handleChange = (e) => {
   const { name, value } = e.target;
@@ -50,7 +50,7 @@ function AddProduct() {
     formData.append("description", form.description);
     formData.append("product_condition", form.product_condition);
     formData.append("category", form.category);
-    formData.append("image", image);
+    if (image) formData.append("image", image);
     formData.append("meeting_location", form.meeting_location);
 
     try {
@@ -66,7 +66,8 @@ function AddProduct() {
         price: "",
         description: "",
         product_condition: "new",
-        category: ""
+        category: "",
+        meeting_location: ""
       });
       setImage(null);
       // Reset file input manually if needed
@@ -75,6 +76,8 @@ function AddProduct() {
       toast.error(error.response?.data?.message || "Error adding product");
     }
   };
+
+  if (loadFailed) return <p role="alert">Could not load this page. Refresh to try again.</p>;
 
   return (
     <div className="container mt-8 flex justify-center">
@@ -98,6 +101,8 @@ function AddProduct() {
             <input
               name="price"
               type="number"
+            min="0.01"
+            step="0.01"
               placeholder="Amount in INR"
               value={form.price}
               onChange={handleChange}
@@ -153,6 +158,7 @@ function AddProduct() {
             <input
               id="image-upload"
               type="file"
+            accept="image/jpeg,image/png,image/webp"
               onChange={handleImageChange}
               style={{ background: 'transparent', padding: '0.5rem 0' }}
             />

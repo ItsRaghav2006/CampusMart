@@ -1,37 +1,33 @@
-import { useEffect, useState } from "react";
-import api from "../api/axios";
+import { useCallback, useState } from "react";
+import { useRequestEffect } from "../api/useRequestEffect";
+import api, { assetUrl } from "../api/axios";
 import { toast } from "react-toastify";
 import { useNavigate } from "react-router-dom";
 
 
 function AdminDashboard() {
+  const [loadFailed, setLoadFailed] = useState(false);
   const [stats, setStats] = useState(null);
   const [pendingProducts, setPendingProducts] = useState([]);
   const [recentProducts, setRecentProducts] = useState([]);
   const navigate = useNavigate();
-  useEffect(() => {
-    fetchStats();
-    fetchPendingProducts();
-    fetchRecentProducts();
+  const fetchStats = useCallback(async (signal) => {
+    try {
+      const res = await api.get("/admin/dashboard", { signal });
+      setStats(res.data);
+    } catch {
+      if (!signal?.aborted) setLoadFailed(true);
+    }
   }, []);
 
-  const fetchStats = async () => {
+  const fetchPendingProducts = useCallback(async (signal) => {
     try {
-      const res = await api.get("/admin/dashboard");
-      setStats(res.data);
-    } catch (error) {
-      console.error(error);
-    }
-  };
-
-  const fetchPendingProducts = async () => {
-    try {
-      const res = await api.get("/products/pending");
+      const res = await api.get("/products/pending", { signal });
       setPendingProducts(res.data);
-    } catch (error) {
-      console.error(error);
+    } catch {
+      if (!signal?.aborted) setLoadFailed(true);
     }
-  };
+  }, []);
 
   const handleApproval = async (id, status) => {
     try {
@@ -39,20 +35,27 @@ function AdminDashboard() {
       toast.success(`Product ${status} successfully`);
       fetchPendingProducts();
       fetchStats();
-    } catch (error) {
+    } catch {
       toast.error("Error updating product status");
     }
   };
 
-  const fetchRecentProducts = async () => {
+  const fetchRecentProducts = useCallback(async (signal) => {
     try {
-      const res = await api.get("/products?sort=newest&page=1");
+      const res = await api.get("/products?sort=newest&page=1", { signal });
       setRecentProducts(res.data.products.slice(0, 5));
-    } catch (error) {
-      console.error(error);
+    } catch {
+      if (!signal?.aborted) setLoadFailed(true);
     }
-  };
+  }, []);
 
+  useRequestEffect(useCallback(signal => {
+    void fetchStats(signal);
+    void fetchPendingProducts(signal);
+    void fetchRecentProducts(signal);
+  }, [fetchStats, fetchPendingProducts, fetchRecentProducts]));
+
+  if (loadFailed) return <p role="alert">Could not load the admin dashboard. Refresh to try again.</p>;
   if (!stats) return <div className="container mt-8"><div className="skeleton" style={{ height: '300px' }}></div></div>;
 
   return (
@@ -156,7 +159,7 @@ function AdminDashboard() {
               <div className="card-img-container">
                 {product.image ? (
                   <img
-                    src={`http://localhost:5000/${product.image}`}
+                    src={assetUrl(product.image)}
                     alt={product.product_name}
                     className="card-img"
                   />

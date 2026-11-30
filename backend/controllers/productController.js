@@ -1,256 +1,101 @@
-const fs = require("fs");
-const path = require("path");
 const Product = require("../models/Product");
-const sendEmail = require("../utils/sendEmail");
-const { productApprovedTemplate } = require("../templates/emailTemplates");
+const Category = require("../models/Category");
+const Order = require("../models/Order");
+const { ApiError } = require("../middleware/errors");
+const { removeManaged, withImage } = require("../services/images");
+const { isVerified } = require("../services/identity");
 
-// Add Product
+async function checkCategory(category) {
+  if (!(await Category.exists({ _id: category }))) throw new ApiError(400, "INVALID_CATEGORY", "Invalid category");
+}
+
+const notFound = () => new ApiError(404, "NOT_FOUND", "Product not found");
+const inUse = () => new ApiError(409, "LISTING_IN_USE", "Listing is linked to an active or completed order");
+
 exports.addProduct = async (req, res) => {
-  try {
-    const { product_name, price, description, product_condition, category, meeting_location } = req.body;
-    console.log("Price received:", price);
-    const imagePath = req.file ? req.file.path : null;
-
-    const Category = require("../models/Category");
-
-    const categoryExists = await Category.findById(category);
-    if (!categoryExists) {
-      return res.status(400).json({ message: "Invalid category" });
-    }
-
-    const product = await Product.create({
-    seller: req.user._id,
-    product_name,
-    price: Number(price),
-    description,
-    product_condition,
-    category,
-    meeting_location,
-    image: imagePath
-    });
-
-    res.status(201).json({
-      message: "Product submitted for approval",
-      product
-    });
-
-  } catch (error) {
-    res.status(500).json({ message: error.message });
-  }
+  await checkCategory(req.body.category);
+  const product = await withImage(req, null, image => Product.create({ ...req.body, seller: req.user._id, image }));
+  res.status(201).json({ message: "Product submitted for approval", product });
 };
 
-// Get All Approved Products
 exports.getApprovedProducts = async (req, res) => {
-  try {
-    const page = Number(req.query.page) || 1;
-    const limit = 6;
-    const skip = (page - 1) * limit;
-
-    const keyword = req.query.keyword
-      ? {
-          product_name: {
-            $regex: req.query.keyword,
-            $options: "i"
-          }
-        }
-      : {};
-
-    const category = req.query.category
-      ? { category: req.query.category }
-      : {};
-
-    // Sorting logic
-    let sortOption = {};
-    if (req.query.sort === "low") sortOption = { price: 1 };
-    if (req.query.sort === "high") sortOption = { price: -1 };
-    if (req.query.sort === "newest") sortOption = { createdAt: -1 };
-
-    const totalProducts = await Product.countDocuments({
-      approval_status: "Approved",
-      ...keyword,
-      ...category
-    });
-
-    const products = await Product.find({
-      approval_status: "Approved",
-      ...keyword,
-      ...category
-    })
-      .populate("seller", "name")
-      .populate("category", "name")
-      .sort(sortOption)
-      .skip(skip)
-      .limit(limit);
-
-    res.json({
-      currentPage: page,
-      totalPages: Math.ceil(totalProducts / limit),
-      totalProducts,
-      products
-    });
-
-  } catch (error) {
-    res.status(500).json({ message: error.message });
-  }
+  const { page = 1, keyword, category, sort } = req.input.query;
+  const limit = 6;
+  const filter = { approval_status: "Approved" };
+  if (keyword) filter.product_name = { $regex: RegExp.escape(keyword), $options: "i" };
+  if (category) filter.category = category;
+  const sorting = { low: { price: 1, _id: 1 }, high: { price: -1, _id: 1 }, newest: { createdAt: -1, _id: -1 } };
+  const [totalProducts, products] = await Promise.all([
+    Product.countDocuments(filter),
+    Product.find(filter).populate("seller", "name").populate("category", "name")
+      .sort(sorting[sort] ?? sorting.newest).skip((page - 1) * limit).limit(limit)
+  ]);
+  res.json({ currentPage: page, totalPages: Math.ceil(totalProducts / limit), totalProducts, products });
 };
 
-// Approve or Reject Product (Admin Only)
 exports.updateApprovalStatus = async (req, res) => {
-  try {
-    const { status } = req.body;
-
-    const updatedProduct = await Product.findByIdAndUpdate(
-      req.params.id,
-      { approval_status: status },
-      { returnDocument: "after" }
-    );
-
-    if (!updatedProduct) {
-      return res.status(404).json({ message: "Product not found" });
-    }
-
-    res.json({
-      message: `Product ${status}`,
-      product: updatedProduct
-    });
-
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: error.message });
+  const { status } = req.body;
+  const product = await Product.findOneAndUpdate(
+    { _id: req.params.id, approval_status: { $in: ["Pending", "Approved", "Rejected"] } },
+    { $set: { approval_status: status } }, { returnDocument: "after", runValidators: true }
+  );
+  if (!product) {
+    if (await Product.exists({ _id: req.params.id })) throw inUse();
+    throw notFound();
   }
+  res.json({ message: "Product " + status, product });
 };
 
 exports.getSingleProduct = async (req, res) => {
-  try {
-    const product = await Product.findById(req.params.id)
-      .populate("seller", "name email")
-      .populate("category", "name");
-
-    if (!product) {
-      return res.status(404).json({ message: "Product not found" });
-    }
-
-    res.json(product);
-  } catch (error) {
-    res.status(500).json({ message: error.message });
-  }
+  const product = await Product.findById(req.params.id).populate("seller", "name").populate("category", "name");
+  if (!product) throw notFound();
+  const owner = req.user && product.seller?._id.equals(req.user._id);
+  const admin = req.user?.role === "admin" && isVerified(req.user, req.app.locals.config);
+  if (!["Approved", "Sold"].includes(product.approval_status) && !owner && !admin) throw notFound();
+  res.json(product);
 };
 
-// Get Pending Products (Admin Only)
 exports.getPendingProducts = async (req, res) => {
-  try {
-    const products = await Product.find({ approval_status: "Pending" })
-      .populate("seller", "name email")
-      .sort({ createdAt: -1 });
-
-    res.json(products);
-
-  } catch (error) {
-    res.status(500).json({ message: error.message });
-  }
+  res.json(await Product.find({ approval_status: "Pending" }).populate("seller", "name").sort({ createdAt: -1 }));
 };
 
-// Delete Product (Seller + admin only)
 exports.deleteProduct = async (req, res) => {
-  try {
-    const product = await Product.findById(req.params.id);
-
-    if (!product) {
-      return res.status(404).json({ message: "Product not found" });
-    }
-
-    // Check ownership
-   // Allow seller OR admin
-    if (
-      product.seller.toString() !== req.user._id.toString() &&
-      req.user.role !== "admin"
-    ) {
-      return res.status(403).json({ message: "Not authorized to delete this product" });
-    }
-
-    // Delete image file if exists
-    if (product.image) {
-      const imagePath = path.join(__dirname, "..", product.image);
-
-      if (fs.existsSync(imagePath)) {
-        fs.unlinkSync(imagePath);
-      }
-    }
-
-    await product.deleteOne();
-
-    res.json({ message: "Product and image deleted successfully" });
-
-  } catch (error) {
-    res.status(500).json({ message: error.message });
+  const product = await Product.findById(req.params.id);
+  if (!product) throw notFound();
+  if (!product.seller.equals(req.user._id) && req.user.role !== "admin") {
+    throw new ApiError(403, "FORBIDDEN", "Not authorized to delete this product");
   }
+  if (product.approval_status === "Sold" || await Order.exists({ product: product._id })) throw inUse();
+  const result = await Product.deleteOne({ _id: product._id, approval_status: { $ne: "Sold" } });
+  if (!result.deletedCount) throw inUse();
+  await removeManaged(req, product.image);
+  res.json({ message: "Product deleted successfully" });
 };
 
-// Update Product (Seller Only)
+exports.requireListingOwner = async (req, res, next) => {
+  const product = await Product.findById(req.params.id);
+  if (!product) throw notFound();
+  if (!product.seller.equals(req.user._id)) throw new ApiError(403, "FORBIDDEN", "Not authorized to update this product");
+  if (product.approval_status === "Sold") throw inUse();
+  req.listing = product;
+  next();
+};
+
 exports.updateProduct = async (req, res) => {
-  try {
-    const product = await Product.findById(req.params.id);
-
-    if (!product) {
-      return res.status(404).json({ message: "Product not found" });
-    }
-
-    // Ownership check
-    if (product.seller.toString() !== req.user._id.toString()) {
-      return res.status(403).json({ message: "Not authorized to update this product" });
-    }
-
-    const { product_name, price, description, product_condition, meeting_location } = req.body;
-
-    // Update fields if provided
-    if (product_name) product.product_name = product_name;
-    if (price) product.price = price;
-    if (description) product.description = description;
-    if (product_condition) product.product_condition = product_condition;
-    if (meeting_location) product.meeting_location = meeting_location;
-
-    // If new image uploaded
-    if (req.file) {
-      const fs = require("fs");
-      const path = require("path");
-
-      // Delete old image if exists
-      if (product.image) {
-        const oldImagePath = path.join(__dirname, "..", product.image);
-        if (fs.existsSync(oldImagePath)) {
-          fs.unlinkSync(oldImagePath);
-        }
-      }
-
-      // Save new image path
-      product.image = req.file.path;
-    }
-
-    // When updated, reset approval to Pending
-    product.approval_status = "Pending";
-
-    await product.save();
-
-    res.json({
-      message: "Product updated and sent for re-approval",
-      product
-    });
-
-  } catch (error) {
-    res.status(500).json({ message: error.message });
-  }
+  const product = req.listing;
+  if (req.body.category) await checkCategory(req.body.category);
+  const updated = await withImage(req, product.image, async image => {
+    const record = await Product.findOneAndUpdate(
+      { _id: product._id, seller: req.user._id, approval_status: { $ne: "Sold" }, ...(image && { image: product.image || { $in: ["", null] } }) },
+      { $set: { ...req.body, ...(image && { image }), approval_status: "Pending" } },
+      { returnDocument: "after", runValidators: true }
+    );
+    if (!record) throw new ApiError(409, "LISTING_CHANGED", "Listing changed. Refresh and try again.");
+    return record;
+  });
+  res.json({ message: "Product updated and sent for re-approval", product: updated });
 };
 
 exports.getAllProductsAdmin = async (req, res) => {
-  try {
-    const products = await Product.find()
-      .populate("seller", "name")
-      .populate("category", "name")
-      .sort({ createdAt: -1 });
-
-    res.json(products);
-
-  } catch (error) {
-    res.status(500).json({ message: error.message });
-  }
+  res.json(await Product.find().populate("seller", "name").populate("category", "name").sort({ createdAt: -1 }));
 };

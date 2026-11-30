@@ -1,23 +1,22 @@
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
+import { useRequestEffect } from "../api/useRequestEffect";
 import api from "../api/axios";
 import { toast } from "react-toastify";
 
 function AdminUsers() {
   const [users, setUsers] = useState([]);
 
-  useEffect(() => {
-    fetchUsers();
-  }, []);
-
-  const fetchUsers = async () => {
+  const fetchUsers = useCallback(async (signal) => {
     try {
-      const res = await api.get("/auth/admin/users");
+      const res = await api.get("/auth/admin/users", { signal });
       setUsers(res.data);
-    } catch (error) {
-      console.error(error);
+    } catch {
+      if (signal?.aborted) return;
       toast.error("Failed to fetch users");
     }
-  };
+  }, []);
+
+  useRequestEffect(fetchUsers);
 
   const handleDelete = async (id) => {
   if (!window.confirm("Delete this user?")) return;
@@ -26,7 +25,7 @@ function AdminUsers() {
     await api.delete(`/auth/admin/user/${id}`);
     toast.success("User deleted");
     fetchUsers();
-  } catch (error) {
+  } catch {
     toast.error("Error deleting user");
   }
 };
@@ -36,7 +35,7 @@ const handleMakeAdmin = async (id) => {
     await api.put(`/auth/admin/make-admin/${id}`);
     toast.success("User is now admin");
     fetchUsers();
-  } catch (error) {
+  } catch {
     toast.error("Error updating role");
   }
 };

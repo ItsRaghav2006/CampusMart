@@ -3,6 +3,8 @@ node_modules/
 
 # Environment variables
 .env
+.env.*
+!.env.example
 
 # Build folders
 dist/
@@ -10,9 +12,17 @@ build/
 
 # Uploads
 backend/uploads/
+backend/.mail/
+*.pem
+*.key
+*.pfx
+*.p12
+coverage/
+.npm-cache/
 
 # Logs
 npm-debug.log*
+*.log
 yarn-error.log*
 
 # OS files

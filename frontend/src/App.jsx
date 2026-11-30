@@ -1,16 +1,17 @@
 import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
+import { createElement } from "react";
 import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
+import Navbar from "./components/Navbar";
+import ProtectedRoute from "./components/ProtectedRoute";
+import RoleProtectedRoute from "./components/RoleProtectedRoute";
 import Home from "./pages/Home";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
+import AccountLink from "./pages/AccountLink";
 import NotFound from "./pages/NotFound";
-import Navbar from "./components/Navbar";
-import ProtectedRoute from "./components/ProtectedRoute";
-import Dashboard from "./pages/Dashboard";
 import AdminDashboard from "./pages/AdminDashboard";
 import UserDashboard from "./pages/UserDashboard";
-import RoleProtectedRoute from "./components/RoleProtectedRoute";
 import AddProduct from "./pages/AddProduct";
 import SellerOrders from "./pages/SellerOrders";
 import ProductDetails from "./pages/ProductDetails";
@@ -21,71 +22,36 @@ import AdminProducts from "./pages/AdminProducts";
 import AdminOrders from "./pages/AdminOrders";
 import AdminUsers from "./pages/AdminUsers";
 
-
 function App() {
+  const adminRoutes = [
+    ["/admin", AdminDashboard], ["/admin/categories", ManageCategories], ["/admin/products", AdminProducts],
+    ["/admin/orders", AdminOrders], ["/admin/users", AdminUsers]
+  ];
   return (
     <Router>
-  <ToastContainer theme="dark" position="bottom-right" autoClose={3000} />
-  <Navbar />
-  <div className="container">
-  <Routes>
-    <Route path="/" element={<Home />} />
-    <Route path="/login" element={<Login />} />
-    <Route path="/register" element={<Register />} />
-
-    <Route
-      path="/admin"
-      element={
-      <RoleProtectedRoute allowedRoles={["admin"]}>
-        <AdminDashboard />
-      </RoleProtectedRoute>
-     }
-    />
-
-    <Route
-      path="/dashboard"
-      element={
-        <RoleProtectedRoute allowedRoles={["student"]}>
-          <UserDashboard />
-        </RoleProtectedRoute>
-      }
-    />
-
-    <Route path="*" element={<NotFound />} />
-    <Route
-      path="/add-product"
-      element={
-        <RoleProtectedRoute allowedRoles={["student"]}>
-          <AddProduct />
-        </RoleProtectedRoute>
-      }
-    />
-    <Route
-  path="/seller-orders"
-  element={
-    <RoleProtectedRoute allowedRoles={["student"]}>
-      <SellerOrders />
-    </RoleProtectedRoute>
-  }
-  />
-  <Route path="/product/:id" element={<ProductDetails />} />
-
-  <Route
-    path="/profile"
-    element={
-      <ProtectedRoute>
-        <Profile />
-      </ProtectedRoute>
-    }
-  />
-  <Route path="/edit-product/:id" element={<EditProduct />} />
-  <Route path="/admin/categories" element={<ManageCategories />} />
-  <Route path="/admin/products" element={<AdminProducts />} />
-  <Route path="/admin/orders" element={<AdminOrders />} />
-  <Route path="/admin/users" element={<AdminUsers />} />
-  </Routes>
-  </div>
-</Router>
+      <ToastContainer theme="dark" position="bottom-right" autoClose={3000} />
+      <Navbar />
+      <div className="container">
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/register" element={<Register />} />
+          {["verify-email", "request-password-reset", "reset-password"].map(mode => (
+            <Route key={mode} path={"/" + mode} element={<AccountLink key={mode} mode={mode} />} />
+          ))}
+          {adminRoutes.map(([path, Page]) => (
+            <Route key={path} path={path} element={<RoleProtectedRoute allowedRoles={["admin"]} requireVerified>{createElement(Page)}</RoleProtectedRoute>} />
+          ))}
+          <Route path="/dashboard" element={<RoleProtectedRoute allowedRoles={["student"]}><UserDashboard /></RoleProtectedRoute>} />
+          <Route path="/add-product" element={<RoleProtectedRoute allowedRoles={["student"]} requireVerified><AddProduct /></RoleProtectedRoute>} />
+          <Route path="/seller-orders" element={<RoleProtectedRoute allowedRoles={["student"]}><SellerOrders /></RoleProtectedRoute>} />
+          <Route path="/product/:id" element={<ProductDetails />} />
+          <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
+          <Route path="/edit-product/:id" element={<RoleProtectedRoute allowedRoles={["student", "admin"]} requireVerified><EditProduct /></RoleProtectedRoute>} />
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </div>
+    </Router>
   );
 }
 

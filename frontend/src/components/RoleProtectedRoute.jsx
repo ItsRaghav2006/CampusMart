@@ -1,8 +1,8 @@
 import { useContext } from "react";
 import { Navigate } from "react-router-dom";
-import { AuthContext } from "../context/AuthContext";
+import { AuthContext } from "../context/auth";
 
-function RoleProtectedRoute({ children, allowedRoles }) {
+function RoleProtectedRoute({ children, allowedRoles, requireVerified = false }) {
   const { user } = useContext(AuthContext);
 
   if (!user) {
@@ -12,6 +12,8 @@ function RoleProtectedRoute({ children, allowedRoles }) {
   if (!allowedRoles.includes(user.role)) {
     return <Navigate to="/" />;
   }
+
+  if (requireVerified && !user.emailVerified) return <Navigate to="/profile" replace />;
 
   return children;
 }
