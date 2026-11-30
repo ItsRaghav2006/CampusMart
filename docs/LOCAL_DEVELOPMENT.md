@@ -20,7 +20,33 @@ $env:MONGOD_BINARY = 'C:\Program Files\MongoDB\Server\8.3\bin\mongod.exe'
 npm.cmd test
 ```
 
-### Existing database
+### Phase 2 replica set and checkout
+
+For a fresh development instance, choose a new empty directory and an unused port. Run these commands in separate terminals, leaving mongod running. The example uses 27018 to keep an existing MongoDB installation isolated.
+
+```powershell
+$commerceData = Join-Path $env:TEMP ("campusmart-dev-" + [guid]::NewGuid())
+New-Item -ItemType Directory -Path $commerceData
+mongod --replSet campusmart --dbpath $commerceData --bind_ip 127.0.0.1 --port 27018
+```
+
+```powershell
+mongosh 'mongodb://127.0.0.1:27018/admin?directConnection=true' --eval 'rs.initiate({_id:"campusmart",members:[{_id:0,host:"127.0.0.1:27018"}]})'
+```
+
+Set `MONGO_URI=mongodb://127.0.0.1:27018/campusmart_dev?replicaSet=campusmart` in the private backend environment. Wait for a writable primary. Set `CHECKOUT_MINUTES` and `FULFILLMENT_DAYS` as needed. Create an active public pickup location under Marketplace → Administration. Verify two student accounts, publish and approve a listing, then reserve with the buyer. The seller can accept a proposed time, mark ready, and verify the buyer's single-use code after both parties record cash or direct UPI payment.
+
+For the optional provider demonstration, set the private backend variables `RAZORPAY_KEY_ID` (test prefix), `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET`. In the Razorpay **test** dashboard configure an HTTPS webhook to the development API at `/api/payments/webhook` for `payment.captured`, `payment.failed` and `refund.processed`. A provider cannot call a loopback address. Use an authorized reachable test endpoint for this manual check. Restart the API, reserve a listing, select Razorpay test checkout and complete a test payment. Compare the provider order ID, amount, currency and captured status with Marketplace. Replay the dashboard event, then exercise a failed payment and a test refund. Check inventory and the admin payment review after each. Checkout dismissal leaves the hold until cancellation or expiry. Live keys, real charges, seller settlements and escrow are outside this implementation.
+
+The automated suite uses an isolated replica set and mock provider. From `backend`, run the separate browser test with Edge installed. Set `BROWSER_BINARY` to select an alternative Chromium executable.
+
+```powershell
+$env:CAMPUSMART_BROWSER_SMOKE='1'
+node --test --test-name-pattern="browser reserves" test/foundation.test.js
+Remove-Item Env:CAMPUSMART_BROWSER_SMOKE
+```
+
+### Existing records and index preflight
 
 Fresh databases provision indexes during startup. Before booting against a populated database, back it up and review `npm.cmd run db:indexes` on the intended connection. This inspection reports collision counts and never prints addresses. If the dry run reports zero groups, an operator can provision indexes with `npm.cmd run db:indexes -- --apply`. The command creates indexes without changing existing records. If it reports collisions, resolve account ownership through a controlled review before provisioning the unique index. Existing whitespace-padded or malformed addresses can also require operator review.
 

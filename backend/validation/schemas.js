@@ -9,6 +9,8 @@ const newPassword = password(10);
 const price = z.union([z.number(), z.string().regex(/^\d+(?:\.\d{1,2})?$/).transform(Number)])
   .refine(value => value > 0 && value <= 10000000 && Math.abs(value * 100 - Math.round(value * 100)) < 0.000001);
 const listing = z.strictObject({
+  deliveryEnabled: z.union([z.boolean(), z.stringbool()]).optional(),
+  deliveryFeeMinor: z.coerce.number().int().min(0).max(100000).optional(),
   product_name: text(120),
   price,
   description: z.string().trim().max(3000).optional(),

@@ -1,3 +1,4 @@
+import Reputation from "../components/Reputation";
 import { useCallback, useContext, useState } from "react";
 import { useRequestEffect } from "../api/useRequestEffect";
 import { useNavigate } from "react-router-dom";
@@ -124,6 +125,7 @@ function Profile() {
     <div className="container mt-8 flex justify-center">
       <div className="glass-panel w-full" style={{ maxWidth: "500px" }}>
         <h2 className="text-center mb-6">My Profile</h2>
+        {user.emailVerified && <Reputation subject={user._id} />}
         <p role="status">{emailVerified ? "Campus email verified" : "Campus email verification required to buy, list or moderate."}</p>
         {!emailVerified && <button type="button" className="btn btn-secondary" onClick={resend} disabled={sending}>Resend verification email</button>}
 

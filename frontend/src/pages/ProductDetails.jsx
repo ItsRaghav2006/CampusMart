@@ -1,4 +1,5 @@
-import { useCallback, useState, useContext } from "react";
+import Reputation from "../components/Reputation";
+import { useCallback, useState, useContext, useRef } from "react";
 import { useRequestEffect } from "../api/useRequestEffect";
 import { useParams, Link } from "react-router-dom";
 import { AuthContext } from "../context/auth";
@@ -48,14 +49,21 @@ function ProductDetails() {
     if (user) void fetchUserOrders(signal);
   }, [fetchProduct, fetchUserOrders, user]));
 
+  const [delivery, setDelivery] = useState("pickup");
+  const checkoutAttempt = useRef(null);
+  const [busy, setBusy] = useState(false);
   const handleBuy = async () => {
     try {
-      await api.post(`/orders/${product._id}`);
-      toast.success("Order placed successfully! 🎉");
-      fetchUserOrders();
-      fetchProduct();
+      if (busy) return;
+      setBusy(true);
+      const terms = product._id + "/" + delivery;
+      if (checkoutAttempt.current?.terms !== terms) checkoutAttempt.current = { terms, key: crypto.randomUUID() };
+      await api.post(`/orders/${product._id}`, { delivery, requestKey: checkoutAttempt.current.key });
+      window.location.assign("/commerce");
+
     } catch (error) {
       toast.error(error.response?.data?.message || "Error placing order");
+      setBusy(false);
     }
   };
 
@@ -128,7 +136,17 @@ function ProductDetails() {
             </div>
 
             <div className="mt-auto">
-              {/* Buy Button Logic */}
+              {user?.emailVerified && <><button onClick={async () => {
+                try { await api.put("/market/wishlist/" + product._id); toast.success("Saved to wishlist"); }
+                catch (e) { toast.error(e.response?.data?.message || "Could not save listing"); }
+              }}>Save listing</button>{user._id !== product.seller?._id && <button onClick={async () => {
+                try { await api.post("/market/threads/" + product._id); window.location.assign("/commerce#messages"); }
+                catch (e) { toast.error(e.response?.data?.message || "Conversation unavailable"); }
+              }}>Contact seller</button>}</>}
+              {product.deliveryEnabled && <label>Handover method<select value={delivery} onChange={e => setDelivery(e.target.value)}>
+                <option value="pickup">Campus pickup</option><option value="delivery">Seller delivery · ₹{product.deliveryFeeMinor / 100} extra</option></select></label>}
+              {user?.emailVerified && product.seller && <Reputation subject={product.seller._id} />}
+              <p>Availability · {product.availability || product.approval_status}</p>
               {!user ? (
                 <Link to="/login" className="btn btn-secondary w-full" style={{ padding: '1rem' }}>
                   Login to Buy
@@ -148,7 +166,7 @@ function ProductDetails() {
                   Your Product
                 </button>
               ) : product.approval_status === "Approved" && user.role === "student" ? (
-                <button onClick={handleBuy} className="btn w-full" style={{ padding: '1rem', fontSize: '1.2rem' }}>
+                <button disabled={busy || (product.availability && product.availability !== "available")} onClick={handleBuy} className="btn w-full" style={{ padding: '1rem', fontSize: '1.2rem' }}>
                   Buy Now
                 </button>
               ) : null}

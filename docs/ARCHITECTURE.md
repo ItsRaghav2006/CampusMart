@@ -8,7 +8,11 @@ JWT sessions use HS256 with issuer, audience, expiry and a database-backed versi
 
 Uploads are limited to one 3 MiB image per request, decoded under a pixel limit and re-encoded to WebP. The storage service writes after authorization and validation, and cleans up files when persistence fails. The database and files remain separate resources. An interruption between writes can leave an orphan for operator cleanup.
 
-The current order path still writes the order and listing separately. Client payment confirmation is disabled. Phase 2 will introduce atomic reservation and verified Razorpay sandbox webhooks. The architecture below describes the longer-term design.
+## Phase 2 implementation
+
+The Express process owns the order state machine, signed payment ingestion, authenticated Socket.IO service and a 30-second expiry/reminder sweep. MongoDB transactions couple each inventory change to its order, history and notices. The deployment requires a replica set. A single local member suffices for testing. The browser can verify checkout submission and display committed outcomes. Only trusted backend transitions change those outcomes. See [commerce contracts and transaction diagrams](PHASE_2_COMMERCE.md).
+
+The architecture below describes the longer-term design.
 
 ## Decision summary
 

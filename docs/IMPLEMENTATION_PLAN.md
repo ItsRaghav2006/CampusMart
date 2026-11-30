@@ -60,4 +60,6 @@ The Phase 1B scope defers CI/CD, Redis, workers and the full TypeScript migratio
 
 ## Sequencing gates
 
+The updated Phase 2 brief includes functional buyer, seller and administrator interfaces. The historical Phase 3 frontend work above now describes further design and accessibility work. The next requested implementation milestone is Phase 3 AI discovery and recommendations, using the discovery scope previously numbered Phase 4. Begin with the activity contract, consent policy, a judged search set and a lexical baseline. Payment demonstration credentials are independent of offline discovery development. See [current implementation status](PROJECT_STATUS.md).
+
 Do not start payment, messaging, or AI feature implementation until Phase 1 security/testing baseline is accepted. Do not claim ML quality without data and offline evaluation. Defer Redis, WebSockets, vector storage, and FastAPI until a delivered feature needs each one.

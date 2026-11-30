@@ -21,6 +21,7 @@ function SellerOrders() {
 
   return (
     <div className="container mt-8">
+      <a href="/commerce">Manage schedules and handovers</a>
       <h2 className="section-title mb-6">Seller Orders</h2>
 
       {orders.length === 0 ? (

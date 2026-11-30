@@ -25,6 +25,7 @@ const secret = randomBytes(32).toString("hex");
 const oldPassword = "Test original passphrase";
 const configEnv = {
   NODE_ENV: "test", JWT_SECRET: secret, APP_ORIGIN: "http://localhost:5173",
+  RAZORPAY_KEY_ID: "rzp_test_fixture", RAZORPAY_KEY_SECRET: randomBytes(32).toString("hex"), RAZORPAY_WEBHOOK_SECRET: randomBytes(32).toString("hex"),
   CORS_ORIGINS: "http://localhost:5173", CAMPUS_EMAIL_DOMAINS: "campus.example", MAIL_MODE: "local"
 };
 let root, mongo, server, origin, config, env, fixtures, png;
@@ -99,8 +100,16 @@ before(async () => {
   const dbPath = path.join(root, "data");
   await mkdir(dbPath);
   const port = await freePort();
-  mongo = launch(process.env.MONGOD_BINARY || "mongod", ["--dbpath", dbPath, "--port", String(port), "--bind_ip", "127.0.0.1"]);
+  mongo = launch(process.env.MONGOD_BINARY || "mongod", ["--replSet", "campusTest", "--dbpath", dbPath, "--port", String(port), "--bind_ip", "127.0.0.1"]);
   await waitFor(mongo, "Waiting for connections");
+  const bootstrap = new mongoose.mongo.MongoClient("mongodb://127.0.0.1:" + port + "/?directConnection=true");
+  try {
+    await bootstrap.db("admin").command({ replSetInitiate: { _id: "campusTest", members: [{ _id: 0, host: "127.0.0.1:" + port }] } });
+    for (let i = 0; i < 200; i++) {
+      if ((await bootstrap.db("admin").command({ hello: 1 })).isWritablePrimary) break;
+      await delay(100);
+    }
+  } finally { await bootstrap.close(); }
   env = {
     ...configEnv, MONGO_URI: "mongodb://127.0.0.1:" + port + "/campusmart_test",
     UPLOAD_DIR: path.join(root, "uploads"), MAIL_DIR: path.join(root, "mail")
@@ -127,8 +136,12 @@ before(async () => {
   const order = await Order.create({ buyer: buyer._id, product: listing._id, price: 125 });
   fixtures = { seller, buyer, admin, pendingAdmin, category, listing, pending, order };
   png = await sharp({ create: { width: 4, height: 4, channels: 3, background: "#aaccee" } }).png().toBuffer();
-  server = createApp(config, { log, sendMail: async message => { mail.push(message); } }).listen(0, "127.0.0.1");
+  server = createApp(config, { log, limits: { api: 2000 }, provider: {
+    create: async order => "order_" + order.id,
+    listPayments: async order_id => [{ id: "pay_lookup_" + order_id, order_id, amount: 2190, currency: "INR", status: "captured" }]
+  }, sendMail: async message => { mail.push(message); } }).listen(0, "127.0.0.1");
   await once(server, "listening");
+  require("../services/realtime").attachRealtime(server, config, log);
   origin = "http://127.0.0.1:" + server.address().port;
 });
 
@@ -447,4 +460,349 @@ test("server entry point starts against isolated Mongo and responds to readiness
   } finally {
     await stop(child);
   }
+});
+test("20 competing verified buyers yield exactly one committed allocation", async () => {
+  const listing = await Product.create({ seller: fixtures.seller._id, product_name: "Concurrency", price: 77, category: fixtures.category._id, meeting_location: "Library", approval_status: "Approved" });
+  const users = await User.insertMany(Array.from({ length: 20 }, (_, i) => ({
+    name: "Contender", email: "race" + i + "@campus.example", password: fixtures.seller.password, emailVerifiedAt: new Date()
+  })));
+  const path = "/api/orders/" + listing.id;
+  const responses = await Promise.all(users.map(user => request(path, { method: "POST", token: tokenFor(user) })));
+  assert.equal(responses.filter(r => r.status === 201).length, 1);
+  assert.equal(responses.filter(r => r.status === 409).length, 19);
+  assert.equal(await Order.countDocuments({ product: listing._id }), 1);
+  const win = responses.findIndex(r => r.status === 201);
+  const retry = await request(path, { method: "POST", token: tokenFor(users[win]) });
+  assert.equal(retry.data.order._id, responses[win].data.order._id);
+  const orderId = retry.data.order._id;
+  await Order.updateOne({ _id: orderId }, { expiresAt: new Date(0) });
+  const newBuyer = users[(win + 1) % 20];
+  const next = await request(path, { method: "POST", token: tokenFor(newBuyer) });
+  assert.equal(next.status, 201);
+  assert.equal((await Order.findById(orderId)).order_status, "Expired");
+  const confirmed = await request("/api/orders/confirm/" + next.data.order._id, { method: "POST", token: tokenFor(newBuyer), body: { method: "upi" } });
+  assert.equal(confirmed.data.order.order_status, "Confirmed");
+  await Order.updateOne({ _id: next.data.order._id }, { expiresAt: new Date(0) });
+  assert.equal((await request(path, { method: "POST", token: tokenFor(users[win]) })).status, 409);
+});
+async function checkoutFixture() {
+  const listing = await Product.create({ seller: fixtures.seller._id, product_name: "Checkout fixture", category: fixtures.category._id,
+    price: 19.90, deliveryEnabled: true, deliveryFeeMinor: 200, meeting_location: "Library", approval_status: "Approved" });
+  const buyer = tokenFor(fixtures.buyer);
+  const seller = tokenFor(fixtures.seller);
+  const admin = tokenFor(fixtures.admin);
+  const result = await request("/api/orders/" + listing.id, { method: "POST", token: buyer, body: { delivery: "delivery" } });
+  assert.equal(result.status, 201);
+  const id = result.data.order._id;
+  assert.equal(result.data.order.totalMinor, 2190);
+  const action = (name, token = buyer, body = {}) => request("/api/orders/" + name + "/" + id, { method: "POST", token, body });
+  return { listing, buyer, seller, admin, id, action };
+}
+
+test("two accepted offers compete for the same allocation and only the winning price is redeemed", async () => {
+  const { Offer } = require("../models/Commerce");
+  const listing = await Product.create({ seller: fixtures.seller._id, product_name: "Negotiated textbook", price: 80,
+    category: fixtures.category._id, meeting_location: "Library", approval_status: "Approved" });
+  const other = await User.create({ name: "Other student", email: "offers@campus.example", password: fixtures.seller.password, emailVerifiedAt: new Date() });
+  const buyers = [fixtures.buyer, other];
+  const post = (path, user, body) => request("/api/" + path, { method: "POST", token: tokenFor(user), body });
+  const offers = [];
+  for (const [index, user] of buyers.entries()) {
+    const thread = await post("market/threads/" + listing.id, user, {});
+    const offer = await post("market/threads/" + thread.data._id + "/offers", user, { minor: 5000 + index });
+    assert.equal(offer.status, 201);
+    assert.equal((await post("market/offers/" + offer.data._id, fixtures.seller, { action: "accept" })).status, 200);
+    offers.push(offer.data._id);
+  }
+  const bookings = await Promise.all(buyers.map((user, i) => post("orders/" + listing.id, user, { offer: offers[i] })));
+  assert.deepEqual(bookings.map(r => r.status).sort(), [201, 409]);
+  const winner = bookings.findIndex(r => r.status === 201);
+  assert.equal(bookings[winner].data.order.totalMinor, 5000 + winner);
+  assert.equal(await Order.countDocuments({ product: listing._id }), 1);
+  assert.equal((await Offer.findById(offers[winner])).status, "redeemed");
+  assert.equal((await Offer.findById(offers[1 - winner])).status, "accepted");
+});
+
+if (process.env.CAMPUSMART_BROWSER_SMOKE === "1") test("browser reserves a listing and confirms cash through the marketplace", async () => {
+  const { chromium } = require("playwright-core");
+  const listing = await Product.create({ seller: fixtures.seller._id, product_name: "Browser smoke textbook", price: 84,
+    category: fixtures.category._id, meeting_location: "Library", approval_status: "Approved" });
+  const port = await freePort();
+  const ui = "http://127.0.0.1:" + port;
+  config.CORS_ORIGINS.push(ui);
+  const cwd = path.resolve(__dirname, "../../frontend");
+  const vite = launch(process.execPath, [path.join(cwd, "node_modules/vite/bin/vite.js"), "--host", "127.0.0.1", "--port", String(port), "--strictPort"], {
+    cwd, env: { ...process.env, VITE_API_URL: origin + "/api" }
+  });
+  let browser;
+  try {
+    await waitFor(vite, "Local");
+    browser = await chromium.launch(process.env.BROWSER_BINARY ? { executablePath: process.env.BROWSER_BINARY } : { channel: "msedge" });
+    const page = await browser.newPage();
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    page.on("dialog", dialog => dialog.accept());
+    await page.addInitScript(({ token, user }) => {
+      globalThis.localStorage.setItem("token", token);
+      globalThis.localStorage.setItem("user", JSON.stringify(user));
+    }, { token: tokenFor(fixtures.buyer), user: { _id: fixtures.buyer.id, name: "Buyer", role: "student", emailVerified: true } });
+    await page.goto(ui + "/product/" + listing.id);
+    await page.getByRole("button", { name: "Buy Now" }).click();
+    await page.waitForURL(ui + "/commerce");
+    const card = page.getByRole("group").filter({ hasText: "Browser smoke textbook" });
+    await card.getByRole("button", { name: "CASH at handover" }).click();
+    await card.getByText(/buyer .* Confirmed/).waitFor();
+    assert.equal((await Order.findOne({ product: listing._id })).method, "cash");
+    assert.deepEqual(errors, []);
+  } finally { await browser?.close(); await stop(vite); }
+});
+
+test("failed order persistence rolls back inventory and permits a retry", async t => {
+  const listing = await Product.create({ seller: fixtures.seller._id, product_name: "Rollback", price: 10, category: fixtures.category._id, meeting_location: "Library", approval_status: "Approved" });
+  const post = () => request("/api/orders/" + listing.id, { method: "POST", token: tokenFor(fixtures.buyer) });
+  const mocked = t.mock.method(Order.prototype, "save", async () => { throw new Error("simulated persistence failure"); });
+  assert.equal((await post()).status, 500);
+  mocked.mock.restore();
+  assert.equal(await Order.countDocuments({ product: listing._id }), 0);
+  assert.equal((await Product.findById(listing.id)).availability, "available");
+  assert.equal((await post()).status, 201);
+});
+
+test("authenticated raw webhook capture is idempotent and failed attempts cannot undo capture", async () => {
+  const { action, id, buyer } = await checkoutFixture();
+  const setup = await action("sandbox");
+  assert.equal(setup.status, 200);
+  const providerOrder = setup.data.order_id;
+  const crypto = require("node:crypto");
+  const sign = (value, secret) => crypto.createHmac("sha256", secret).update(value).digest("hex");
+  const callback = { razorpay_order_id: providerOrder, razorpay_payment_id: "pay_fixture", razorpay_signature: "0".repeat(64) };
+  assert.equal((await action("signature", buyer, callback)).status, 400);
+  callback.razorpay_signature = sign(providerOrder + "|pay_fixture", config.RAZORPAY_KEY_SECRET);
+  assert.equal((await action("signature", buyer, callback)).status, 200);
+  assert.equal((await Order.findById(id)).payment_status, "Pending");
+  const send = (event, status, key, invalid = false) => {
+    const body = { event, payload: { payment: { entity: { id: "pay_fixture", order_id: providerOrder, status, amount: 2190, currency: "INR" } } } };
+    return request("/api/payments/webhook", { method: "POST", body, headers: { "x-razorpay-event-id": key,
+      "x-razorpay-signature": invalid ? "bad" : sign(JSON.stringify(body), config.RAZORPAY_WEBHOOK_SECRET) } });
+  };
+  assert.equal((await send("payment.captured", "captured", "capture", true)).status, 400);
+  for (let i = 0; i < 2; i++) assert.equal((await send("payment.captured", "captured", "capture")).status, 204);
+  assert.equal((await send("payment.failed", "failed", "older")).status, 204);
+  const saved = await Order.findById(id);
+  assert.equal(saved.payment_status, "Paid");
+  assert.equal(saved.reservation, "allocated");
+  assert.equal(saved.history.filter(entry => entry.event === "captured").length, 1);
+  const cancellation = await request("/api/orders/cancel/" + id, { method: "PUT", token: buyer });
+  assert.equal(cancellation.data.order.payment_status, "RefundRequired");
+  assert.equal(cancellation.data.order.reservation, "allocated");
+});
+
+test("expired and mismatched captures enter reconciliation without awarding inventory", async () => {
+  for (const scenario of ["late", "currency", "amount"]) {
+    const { id, listing, action } = await checkoutFixture();
+    const providerOrder = (await action("sandbox")).data.order_id;
+    if (scenario === "late") {
+      await Order.updateOne({ _id: id }, { expiresAt: new Date(0) });
+      const user = await User.create({ name: "Late checkout", email: "late@campus.example", password: fixtures.seller.password, emailVerifiedAt: new Date() });
+      assert.equal((await request("/api/orders/" + listing.id, { method: "POST", token: tokenFor(user) })).status, 201);
+    }
+    const body = { event: "payment.captured", payload: { payment: { entity: { id: "pay_" + scenario,
+      order_id: providerOrder, status: "captured", amount: scenario === "amount" ? 10 : 2190, currency: scenario === "currency" ? "USD" : "INR" } } } };
+    const signature = require("node:crypto").createHmac("sha256", config.RAZORPAY_WEBHOOK_SECRET).update(JSON.stringify(body)).digest("hex");
+    assert.equal((await request("/api/payments/webhook", { method: "POST", body, headers: { "x-razorpay-signature": signature, "x-razorpay-event-id": scenario } })).status, 204);
+    assert.equal((await Order.findById(id)).payment_status, "RefundRequired");
+    assert.notEqual((await Product.findById(listing.id)).availability, "allocated");
+  }
+});
+
+test("campus schedule, two-party payment, protected OTP handover, reviews and disputes", async () => {
+  const { id, action, buyer, seller, admin } = await checkoutFixture();
+  assert.equal((await action("confirm", seller, { method: "cash" })).status, 403);
+  assert.equal((await action("confirm", buyer, { method: "cash" })).status, 200);
+  const loc = await request("/api/orders/locations/new", { method: "POST", token: admin, body: { campus: "Example", name: "Example library entrance" } });
+  const proposal = { location: loc.data._id, time: new Date(Date.now() + 600000).toISOString() };
+  assert.equal((await action("propose", buyer, { ...proposal, time: new Date(0).toISOString() })).status, 409);
+  assert.equal((await action("propose", buyer, proposal)).status, 200);
+  assert.equal((await action("accept", buyer)).status, 409);
+  assert.equal((await action("accept", seller)).status, 200);
+  assert.equal((await action("ready", seller)).status, 200);
+  assert.equal((await action("issue")).status, 409);
+  assert.equal((await action("offline")).data.order.payment_status, "BuyerReported");
+  assert.equal((await action("offline", seller)).data.order.payment_status, "Mutual");
+  assert.equal((await action("issue", seller)).status, 403);
+  const { Code } = require("../models/Commerce");
+  const original = (await action("issue")).data.code;
+  assert.match(original, /^\d{6}$/);
+  assert.equal((await action("handover", buyer, { code: original })).status, 403);
+  for (let i = 0; i < 5; i++) assert.equal((await action("handover", seller, { code: original === "000000" ? "000001" : "000000" })).status, 400);
+  assert.equal((await action("handover", seller, { code: original })).status, 409);
+  await Code.updateOne({ _id: id }, { issued: new Date(0), expires: new Date(0) });
+  const fresh = (await action("issue")).data.code;
+  const complete = await action("handover", seller, { code: fresh });
+  assert.equal(complete.data.order.order_status, "Completed");
+  assert.equal((await action("handover", seller, { code: fresh })).status, 409);
+  const review = token => request("/api/market/reviews/" + id, { method: "POST", token, body: { rating: 5, text: "Good handover" } });
+  assert.equal((await review(buyer)).status, 201);
+  assert.equal((await review(buyer)).status, 409);
+  assert.equal((await review(admin)).status, 403);
+  assert.equal((await review(seller)).status, 201);
+  assert.equal((await action("dispute", buyer, { reason: "condition", description: "Request review" })).status, 200);
+  assert.equal((await action("resolve", buyer, { notes: "Closed" })).status, 403);
+  assert.equal((await action("resolve", admin, { notes: "Reviewed" })).data.order.order_status, "Completed");
+});
+
+test("private socket delivery, message history, negotiation and wishlist ownership", async () => {
+  const { io } = require("socket.io-client");
+  const sellerSocket = io(origin, { auth: { token: tokenFor(fixtures.seller) }, reconnection: false, autoConnect: false });
+  const badSocket = io(origin, { auth: { token: "invalid" }, reconnection: false, autoConnect: false });
+  const post = (path, user, body = {}) => request("/api/market/" + path, { method: "POST", token: tokenFor(user), body });
+  try {
+    const bad = once(badSocket, "connect_error", { signal: AbortSignal.timeout(5000) });
+    badSocket.connect(); await bad;
+    const connected = once(sellerSocket, "connect", { signal: AbortSignal.timeout(5000) });
+    sellerSocket.connect(); await connected;
+    const listing = await Product.create({ seller: fixtures.seller._id, product_name: "Offer fixture", price: 50, category: fixtures.category._id, meeting_location: "Library", approval_status: "Approved" });
+    const thread = (await post("threads/" + listing.id, fixtures.buyer)).data._id;
+    const messages = "threads/" + thread + "/messages";
+    assert.equal((await post(messages, fixtures.admin, { text: "unauthorized" })).status, 404);
+    const incoming = once(sellerSocket, "message", { signal: AbortSignal.timeout(8000) });
+    assert.equal((await post(messages, fixtures.buyer, { text: "Is this available?" })).status, 201);
+    assert.equal((await incoming)[0].sender, fixtures.buyer.id);
+    assert.equal((await request("/api/market/" + messages, { token: tokenFor(fixtures.seller) })).data[0].text, "Is this available?");
+    const offer = (await post("threads/" + thread + "/offers", fixtures.buyer, { minor: 4000 })).data;
+    assert.equal((await post("offers/" + offer._id, fixtures.buyer, { action: "accept" })).status, 403);
+    assert.equal((await post("offers/" + offer._id, fixtures.seller, { action: "counter", minor: 4200 })).status, 200);
+    assert.equal((await post("offers/" + offer._id, fixtures.buyer, { action: "accept" })).data.status, "accepted");
+    const token = tokenFor(fixtures.buyer);
+    for (let i = 0; i < 2; i++) assert.equal((await request("/api/market/wishlist/" + listing.id, { method: "PUT", token })).status, 204);
+    assert.equal((await request("/api/market/wishlist", { token })).data.length, 1);
+    const reserved = await request("/api/orders/" + listing.id, { method: "POST", token, body: { offer: offer._id } });
+    assert.equal(reserved.data.order.totalMinor, 4200);
+    const notices = (await request("/api/orders/notifications", { token })).data;
+    assert.ok(notices.unread > 0);
+    assert.equal((await request("/api/orders/notifications/" + notices.items[0]._id, { method: "PUT", token: tokenFor(fixtures.admin) })).status, 404);
+  } finally { sellerSocket.disconnect(); badSocket.disconnect(); }
+});
+test("a reopened schedule revokes the code, inactive locations are rejected, and disputes preserve allocation", async () => {
+  const { action, buyer, seller, admin, id } = await checkoutFixture();
+  await action("confirm", buyer, { method: "upi" });
+  const create = async active => (await request("/api/orders/locations/new", { method: "POST", token: admin,
+    body: { campus: "Example", name: "Public gate", active } })).data._id;
+  const time = new Date(Date.now() + 600000).toISOString();
+  assert.equal((await action("propose", buyer, { time, location: await create(false) })).status, 409);
+  const location = await create(true);
+  assert.equal((await action("propose", admin, { time, location })).status, 403);
+  assert.equal((await action("propose", seller, { time, location })).status, 200);
+  assert.equal((await action("reject", buyer)).data.order.fulfillment, "unscheduled");
+  await action("propose", buyer, { time, location }); await action("accept", seller);
+  await action("ready", seller); await action("offline", seller); await action("offline", buyer);
+  const code = (await action("issue")).data.code;
+  const { Code } = require("../models/Commerce");
+  await Code.updateOne({ _id: id }, { expires: new Date(0) });
+  assert.equal((await action("handover", seller, { code })).status, 409);
+  await Code.updateOne({ _id: id }, { issued: new Date(0) });
+  const next = (await action("issue")).data.code;
+  assert.notEqual(next, code);
+  assert.equal((await action("handover", seller, { code })).status, 400);
+  await action("propose", seller, { time, location });
+  assert.equal(await Code.exists({ _id: id }), null);
+  await action("accept", buyer);
+  assert.equal((await action("missed", seller)).status, 409);
+  await Order.updateOne({ _id: id }, { "schedule.time": new Date(0) });
+  assert.equal((await action("missed", buyer)).data.order.fulfillment, "missed");
+  assert.equal((await action("dispute", buyer, { reason: "missed_pickup", description: "Please review" })).data.order.reservation, "allocated");
+});
+
+test("payment capture racing cancellation yields either refund review or released inventory with reconciliation", async () => {
+  const { action, buyer, id, listing } = await checkoutFixture();
+  const providerOrder = (await action("sandbox")).data.order_id;
+  const body = { event: "payment.captured", payload: { payment: { entity: { id: "pay_racing", order_id: providerOrder, amount: 2190, currency: "INR", status: "captured" } } } };
+  const signature = require("node:crypto").createHmac("sha256", config.RAZORPAY_WEBHOOK_SECRET).update(JSON.stringify(body)).digest("hex");
+  const results = await Promise.all([
+    request("/api/payments/webhook", { method: "POST", body, headers: { "x-razorpay-signature": signature, "x-razorpay-event-id": "race-payment" } }),
+    request("/api/orders/cancel/" + id, { method: "PUT", token: buyer })
+  ]);
+  assert.deepEqual(results.map(r => r.status), [204, 200]);
+  const result = await Order.findById(id);
+  assert.equal(result.payment_status, "RefundRequired");
+  const product = await Product.findById(listing.id).select("+allocation");
+  if (result.order_status === "Cancelled") assert.equal(product.availability, "available");
+  else { assert.equal(result.order_status, "Confirmed"); assert.equal(String(product.allocation), id); }
+});
+
+test("admin lookup recovers a missed capture and signed refund unlocks controlled cancellation", async () => {
+  const { id, buyer, admin, action } = await checkoutFixture();
+  const { data } = await action("sandbox");
+  assert.equal((await action("reconcile", buyer)).status, 403);
+  assert.equal((await action("reconcile", admin)).data.payment_status, "Paid");
+  assert.equal((await action("reconcile", admin)).data.history.filter(h => h.event === "captured").length, 1);
+  const cancel = () => request("/api/orders/cancel/" + id, { method: "PUT", token: buyer });
+  assert.equal((await cancel()).data.order.payment_status, "RefundRequired");
+  for (const [refundId, amount, eventId] of [["rf_first", 190, "partial"], ["rf_first", 190, "partial-replay"], ["rf_second", 2000, "balance"]]) {
+    const body = { event: "refund.processed", payload: { refund: { entity: { id: refundId, payment_id: "pay_lookup_" + data.order_id, amount, currency: "INR", status: "processed" } } } };
+    const signature = require("node:crypto").createHmac("sha256", config.RAZORPAY_WEBHOOK_SECRET).update(JSON.stringify(body)).digest("hex");
+    assert.equal((await request("/api/payments/webhook", { method: "POST", body, headers: { "x-razorpay-event-id": eventId, "x-razorpay-signature": signature } })).status, 204);
+    assert.equal((await Order.findById(id)).payment_status, eventId === "balance" ? "Refunded" : "RefundRequired");
+  }
+  assert.equal((await action("resolve", admin, { notes: "Confirmed processed refund" })).data.order.payment_status, "Refunded");
+  assert.equal((await cancel()).data.order.reservation, "released");
+});
+
+test("populated database preflight detects a missing commerce index without changing records", async () => {
+  const { requireAccountIndex, commerceIndexConflicts } = require("../services/indexes");
+  const { Wish } = require("../models/Commerce");
+  await requireAccountIndex();
+  const original = await Wish.countDocuments();
+  assert.ok(Object.values(await commerceIndexConflicts()).every(n => n === 0));
+  await Wish.collection.dropIndex("user_1_product_1");
+  try { await assert.rejects(requireAccountIndex, /indexes missing/); }
+  finally { await Wish.createIndexes(); }
+  assert.equal(await Wish.countDocuments(), original);
+  await requireAccountIndex();
+});
+
+test("unavailable wishlist removal and activity stay scoped to the requesting student", async () => {
+  const { Activity, Wish } = require("../models/Commerce");
+  const { listing, buyer, seller } = await checkoutFixture();
+  const url = "/api/market/wishlist/" + listing.id;
+  for (let i = 0; i < 2; i++) assert.equal((await request(url, { method: "PUT", token: buyer })).status, 204);
+  assert.equal(await Activity.countDocuments({ user: fixtures.buyer._id, product: listing._id, kind: "wish" }), 1);
+  await Product.updateOne({ _id: listing.id }, { approval_status: "Rejected" });
+  const row = (await request("/api/market/wishlist", { token: buyer })).data.find(row => row.productId === listing.id);
+  assert.equal(row.product, null);
+  assert.equal((await request(url, { method: "DELETE", token: seller })).status, 204);
+  assert.equal(await Wish.countDocuments({ product: listing.id }), 1);
+  assert.equal((await request(url, { method: "DELETE", token: buyer })).status, 204);
+  assert.equal(await Activity.countDocuments({ user: fixtures.buyer._id, product: listing._id, kind: "unwish" }), 1);
+  await assert.rejects(Activity.create({ user: fixtures.buyer._id, product: listing._id, kind: "invented" }), /enum/);
+});
+
+test("request keys preserve terms and price, reminders deduplicate, and overdue orders keep their allocation", async () => {
+  const { Notice } = require("../models/Commerce");
+  const { reminders } = require("../services/realtime");
+  const listing = await Product.create({ seller: fixtures.seller._id, product_name: "Reminder", price: 42, category: fixtures.category._id, meeting_location: "Library", approval_status: "Approved" });
+  const post = body => request("/api/orders/" + listing.id, { method: "POST", token: tokenFor(fixtures.buyer), body });
+  const requestKey = require("node:crypto").randomUUID();
+  assert.equal((await post({ requestKey, totalMinor: 1 })).status, 400);
+  const first = await post({ requestKey });
+  assert.equal(first.status, 201);
+  const id = first.data.order._id;
+  assert.equal((await post({ requestKey })).data.order._id, id);
+  assert.equal((await post({ requestKey, delivery: "delivery" })).status, 409);
+  const invoke = (name, user, body) => request("/api/orders/" + name + "/" + id, { method: "POST", token: tokenFor(user), body });
+  await invoke("confirm", fixtures.buyer, { method: "upi" });
+  const { Location } = require("../models/Commerce");
+  const location = await Location.create({ campus: "Test", name: "Public square" });
+  const proposal = { time: new Date(Date.now() + 600000).toISOString(), location: location.id };
+  await invoke("propose", fixtures.seller, proposal);
+  await invoke("accept", fixtures.buyer, {});
+  await reminders(); await reminders();
+  assert.equal(await Notice.countDocuments({ order: id, event: "pickup_reminder" }), 2);
+  await Order.updateOne({ _id: id }, { deadline: new Date(0) });
+  await reminders(); await reminders();
+  const order = await Order.findById(id);
+  assert.equal(order.dispute.reason, "fulfillment_deadline");
+  assert.equal(order.reservation, "allocated");
+  assert.equal(order.history.filter(h => h.event === "fulfillment_deadline").length, 1);
+  assert.equal((await post({ requestKey })).data.order.totalMinor, 4200);
 });

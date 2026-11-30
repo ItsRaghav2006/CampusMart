@@ -2,6 +2,8 @@
 
 ## Product goal and guardrails
 
+The Phase 2 student experience includes public campus handovers, optional seller delivery with an upfront fee, verified-student chat, offers, and a single buyer allocation per listing. Inspect the goods before recording cash or direct UPI payment. Only the buyer requests a handover code, and only the associated seller submits it. Participants may report a missed meeting or open a dispute. Completed counterparties can publish one review each. Administrators maintain pickup locations, moderate reported reviews, record dispute resolutions and check sandbox payments. [Commerce acceptance and operating rules](PHASE_2_COMMERCE.md)
+
 CampusMart is a campus-restricted peer marketplace for safe discovery, reservation, payment, and handoff of second-hand goods. Release value is trustworthy commerce first; AI augments discovery and operations only when it is measurable, explainable, and has proper data consent.
 
 ### Priority model

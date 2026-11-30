@@ -9,7 +9,7 @@ function AddProduct() {
     product_name: "",
     price: "",
     description: "",
-    product_condition: "new",
+    product_condition: "new", deliveryEnabled: false, deliveryFeeMinor: 0,
     category: "",
     meeting_location: ""
   });
@@ -45,6 +45,8 @@ function AddProduct() {
     e.preventDefault();
 
     const formData = new FormData();
+    formData.append("deliveryEnabled", form.deliveryEnabled);
+    formData.append("deliveryFeeMinor", form.deliveryEnabled ? form.deliveryFeeMinor : 0);
     formData.append("product_name", form.product_name);
     formData.append("price", form.price);
     formData.append("description", form.description);
@@ -65,7 +67,7 @@ function AddProduct() {
         product_name: "",
         price: "",
         description: "",
-        product_condition: "new",
+        product_condition: "new", deliveryEnabled: false, deliveryFeeMinor: 0,
         category: "",
         meeting_location: ""
       });
@@ -85,6 +87,9 @@ function AddProduct() {
         <h2 className="text-center mb-6">List a New Product</h2>
 
         <form onSubmit={handleSubmit}>
+          <label><input type="checkbox" checked={form.deliveryEnabled} onChange={e => setForm({ ...form, deliveryEnabled: e.target.checked })} /> Offer local delivery</label>
+          {form.deliveryEnabled && <label>Delivery fee (₹)<input type="number" min="0" max="1000" step="0.01" value={form.deliveryFeeMinor / 100}
+            onChange={e => setForm({ ...form, deliveryFeeMinor: Math.round(Number(e.target.value) * 100) })} /></label>}
           <div className="form-group">
             <label>Product Name</label>
             <input

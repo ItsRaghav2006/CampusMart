@@ -19,6 +19,7 @@ function UserDashboard() {
   useRequestEffect(fetchOrders);
 
   const handleCancel = async (orderId) => {
+    if (!window.confirm("Cancel this order?")) return;
     try {
       await api.put(`/orders/cancel/${orderId}`);
       toast.info("Order cancelled");
@@ -32,6 +33,7 @@ function UserDashboard() {
 
   return (
     <div className="container mt-8">
+      <a href="/commerce">Manage checkout and handover</a>
       <h2 className="section-title mb-6">My Orders 🛒</h2>
 
       {orders.length === 0 ? (

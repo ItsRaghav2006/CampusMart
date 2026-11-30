@@ -21,7 +21,8 @@ exports.addProduct = async (req, res) => {
 exports.getApprovedProducts = async (req, res) => {
   const { page = 1, keyword, category, sort } = req.input.query;
   const limit = 6;
-  const filter = { approval_status: "Approved" };
+  await require("../services/commerce").expire();
+  const filter = { approval_status: "Approved", allocation: null };
   if (keyword) filter.product_name = { $regex: RegExp.escape(keyword), $options: "i" };
   if (category) filter.category = category;
   const sorting = { low: { price: 1, _id: 1 }, high: { price: -1, _id: 1 }, newest: { createdAt: -1, _id: -1 } };
@@ -30,13 +31,14 @@ exports.getApprovedProducts = async (req, res) => {
     Product.find(filter).populate("seller", "name").populate("category", "name")
       .sort(sorting[sort] ?? sorting.newest).skip((page - 1) * limit).limit(limit)
   ]);
+  if (keyword && req.user) await require("../models/Commerce").Activity.create({ user: req.user._id, kind: "search" });
   res.json({ currentPage: page, totalPages: Math.ceil(totalProducts / limit), totalProducts, products });
 };
 
 exports.updateApprovalStatus = async (req, res) => {
   const { status } = req.body;
   const product = await Product.findOneAndUpdate(
-    { _id: req.params.id, approval_status: { $in: ["Pending", "Approved", "Rejected"] } },
+    { _id: req.params.id, allocation: null, approval_status: { $in: ["Pending", "Approved", "Rejected"] } },
     { $set: { approval_status: status } }, { returnDocument: "after", runValidators: true }
   );
   if (!product) {
@@ -52,6 +54,7 @@ exports.getSingleProduct = async (req, res) => {
   const owner = req.user && product.seller?._id.equals(req.user._id);
   const admin = req.user?.role === "admin" && isVerified(req.user, req.app.locals.config);
   if (!["Approved", "Sold"].includes(product.approval_status) && !owner && !admin) throw notFound();
+  if (req.user) await require("../models/Commerce").Activity.create({ user: req.user._id, product: product._id, kind: "view" });
   res.json(product);
 };
 
@@ -66,7 +69,7 @@ exports.deleteProduct = async (req, res) => {
     throw new ApiError(403, "FORBIDDEN", "Not authorized to delete this product");
   }
   if (product.approval_status === "Sold" || await Order.exists({ product: product._id })) throw inUse();
-  const result = await Product.deleteOne({ _id: product._id, approval_status: { $ne: "Sold" } });
+  const result = await Product.deleteOne({ _id: product._id, allocation: null, approval_status: { $ne: "Sold" } });
   if (!result.deletedCount) throw inUse();
   await removeManaged(req, product.image);
   res.json({ message: "Product deleted successfully" });
@@ -86,7 +89,7 @@ exports.updateProduct = async (req, res) => {
   if (req.body.category) await checkCategory(req.body.category);
   const updated = await withImage(req, product.image, async image => {
     const record = await Product.findOneAndUpdate(
-      { _id: product._id, seller: req.user._id, approval_status: { $ne: "Sold" }, ...(image && { image: product.image || { $in: ["", null] } }) },
+      { _id: product._id, seller: req.user._id, allocation: null, approval_status: { $ne: "Sold" }, ...(image && { image: product.image || { $in: ["", null] } }) },
       { $set: { ...req.body, ...(image && { image }), approval_status: "Pending" } },
       { returnDocument: "after", runValidators: true }
     );

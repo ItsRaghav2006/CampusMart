@@ -13,7 +13,7 @@ function EditProduct() {
   product_name: "",
   price: "",
   description: "",
-  product_condition: "new",
+  product_condition: "new", deliveryEnabled: false, deliveryFeeMinor: 0,
   meeting_location: ""
 });
 
@@ -25,7 +25,7 @@ function EditProduct() {
         product_name: res.data.product_name,
         price: res.data.price,
         description: res.data.description ?? "",
-        product_condition: res.data.product_condition,
+        product_condition: res.data.product_condition, deliveryEnabled: res.data.deliveryEnabled || false, deliveryFeeMinor: res.data.deliveryFeeMinor || 0,
         meeting_location: res.data.meeting_location
       });
 
@@ -66,6 +66,9 @@ function EditProduct() {
   </h2>
 
   <form onSubmit={handleSubmit} className="space-y-4">
+          <label><input type="checkbox" checked={form.deliveryEnabled} onChange={e => setForm({ ...form, deliveryEnabled: e.target.checked })} /> Offer local delivery</label>
+          {form.deliveryEnabled && <label>Delivery fee (₹)<input type="number" min="0" max="1000" step="0.01" value={form.deliveryFeeMinor / 100}
+            onChange={e => setForm({ ...form, deliveryFeeMinor: Math.round(Number(e.target.value) * 100) })} /></label>}
 
     <div className="form-group">
       <label>Product Name</label>

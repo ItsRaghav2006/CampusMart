@@ -7,7 +7,7 @@ const { validate, params, schemas } = require("../validation/schemas");
 
 const verified = protect.verifiedCampus;
 router.post("/add", protect, protect.verifiedStudent, upload.single("image"), validate({ body: schemas.listing }), controller.addProduct);
-router.get("/", validate({ query: schemas.catalog }), controller.getApprovedProducts);
+router.get("/", protect.optional, validate({ query: schemas.catalog }), controller.getApprovedProducts);
 router.put("/approve/:id", protect, adminOnly, validate({ params: params(), body: schemas.approve }), controller.updateApprovalStatus);
 router.get("/pending", protect, adminOnly, validate(), controller.getPendingProducts);
 router.get("/admin/all", protect, adminOnly, validate(), controller.getAllProductsAdmin);

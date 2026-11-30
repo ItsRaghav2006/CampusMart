@@ -10,10 +10,10 @@ const { serveImage } = require("./services/images");
 
 const { logger } = require("./services/logger.mts");
 
-function createApp(config, { sendMail = createMailer(config), log = logger, limits = {} } = {}) {
+function createApp(config, { sendMail = createMailer(config), log = logger, limits = {}, provider = require('./services/payments').razorpay(config) } = {}) {
   const app = express();
   app.disable("x-powered-by");
-  Object.assign(app.locals, { config, sendMail, log });
+  Object.assign(app.locals, { config, sendMail, log, provider });
   app.use((req, res, next) => {
     req.id = randomUUID();
     res.set("X-Request-Id", req.id);
@@ -41,8 +41,9 @@ function createApp(config, { sendMail = createMailer(config), log = logger, limi
   app.use("/api/auth", limiter(limits.auth ?? 60, 15 * 60_000));
   app.use(["/api/auth/login", "/api/auth/register"], limiter(limits.credentials ?? 20, 15 * 60_000));
   app.use(["/api/auth/resend-verification", "/api/auth/request-password-reset"], limiter(limits.mail ?? 10, 15 * 60_000));
+  app.post("/api/payments/webhook", express.raw({ type: "application/json", limit: "64kb" }), require("./services/payments").webhook);
   app.use(express.json({ limit: "32kb" }));
-  app.use(["/api/auth", "/api/profile", "/api/orders", "/api/admin"], (req, res, next) => {
+  app.use(["/api/auth", "/api/profile", "/api/orders", "/api/market", "/api/admin"], (req, res, next) => {
     res.set("Cache-Control", "no-store");
     next();
   });
@@ -55,6 +56,7 @@ function createApp(config, { sendMail = createMailer(config), log = logger, limi
   });
   app.get("/uploads/:filename", serveImage);
   app.use("/api/auth", require("./routes/authRoutes"));
+  app.use("/api/market", require("./routes/marketRoutes"));
   app.use("/api/orders", require("./routes/orderRoutes"));
   app.use("/api/admin", require("./routes/adminRoutes"));
   app.use("/api/categories", require("./routes/categoryRoutes"));

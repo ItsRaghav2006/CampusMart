@@ -19,6 +19,11 @@ async function start() {
   }
   try {
     await connectDB(config.MONGO_URI);
+    const topology = await mongoose.connection.db.admin().command({ hello: 1 });
+    if (!topology.setName && topology.msg !== "isdbgrid") {
+      logger("error", "replica_set_required");
+      throw new Error("Commerce requires transactions");
+    }
     try {
       await requireAccountIndex();
     } catch {
@@ -26,9 +31,10 @@ async function start() {
       throw new Error("Account index unavailable");
     }
     const server = createApp(config).listen(config.PORT, config.HOST);
+    const io = require("./services/realtime").attachRealtime(server, config, logger);
     server.on("listening", () => logger("info", "server_listening", { port: config.PORT }));
     for (const signal of ["SIGINT", "SIGTERM"]) {
-      process.once(signal, () => server.close(() => { void mongoose.disconnect(); }));
+      process.once(signal, () => io.close(() => { void mongoose.disconnect(); }));
     }
     server.on("error", async () => {
       logger("error", "listen_failed");

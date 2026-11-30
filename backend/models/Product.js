@@ -48,5 +48,11 @@ const productSchema = new mongoose.Schema(
 
 productSchema.index({ approval_status: 1, category: 1, createdAt: -1 });
 productSchema.index({ seller: 1 });
+productSchema.add({
+  allocation: { type: mongoose.Schema.Types.ObjectId, select: false },
+  availability: { type: String, enum: ["available", "reserved", "allocated", "sold"], default: "available" },
+  deliveryEnabled: { type: Boolean, default: false },
+  deliveryFeeMinor: { type: Number, default: 0, min: 0 }
+});
 
 module.exports = mongoose.model("Product", productSchema);

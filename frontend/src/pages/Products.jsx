@@ -74,15 +74,7 @@ function Products() {
     if (user) void fetchUserOrders(signal);
   }, [fetchUserOrders, user]));
 
-  const handleBuy = async (productId) => {
-    try {
-      await api.post(`/orders/${productId}`);
-      toast.success("Order placed successfully!");
-      fetchUserOrders();
-    } catch (error) {
-      toast.error(error.response?.data?.message || "Error placing order");
-    }
-  };
+  const handleBuy = productId => { window.location.assign("/product/" + productId); };
 
   const handleDelete = async (productId) => {
   try {
