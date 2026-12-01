@@ -2,6 +2,12 @@
 
 Last updated: 1 December 2026 (IST)
 
+## Phase 4 implementation checkpoint
+
+**Phase 4 complete for the local pilot.** Phase 3 checkpoint `047d5c1` passed all 35 Node and 5 Python tests before commit. Phase 4 remains uncommitted. Verified shopping tools, listing assistance, asking-price comparisons, seller analytics, admin trust review and actual CPU visual search are available. All 39 Node tests and 6 Python tests passed, including isolated FastAPI/model, MongoDB and Edge workflows. Backend lint, type-check and build, frontend lint and build, Ruff, and Git whitespace checks passed. A category collision found in verification was corrected with whole-word matching.
+
+The frontend lockfile received a compatible cross-spawn security update. Both npm audits finished with zero known vulnerabilities. Direct PyPI release checks reported no active advisories across 56 pinned Python packages. The Phase 3 synthetic retrieval and recommendation quality metrics reproduced. Real product photos and student shopping judgments remain outstanding for a broader rollout. Provider protocol and fallback were tested with fixtures. An installed optional LLM was not evaluated. [Phase 4 commands, measurements and limitations](PHASE_4_MARKETPLACE_INTELLIGENCE.md)
+
 ## Phase 3 implementation checkpoint
 
 Phase 2 checkpoint `90831ed` includes the development-only loopback demo checkout. Its 31 regressions passed and the isolated demo services were stopped. Demo database files were preserved. User feedback identifies an outdated appearance, overly simple layouts and an inconsistent visual theme. The full UI/UX redesign is scheduled for Phase 5.
@@ -10,7 +16,7 @@ Phase 2 checkpoint `90831ed` includes the development-only loopback demo checkou
 
 Verification on isolated data passed 35 Node tests with the AI and browser flags enabled and five Python tests. The Node suite included all 31 Phase 2 regressions, Edge search-to-checkout, stale ID filtering, timeout recovery, real FastAPI inference, and the synthetic seeder's refusal to write into a populated database. Backend lint/type-check/build, frontend lint/build, Ruff and Git diff checks passed. Both npm audits reported zero known vulnerabilities. Application Control blocked the pip-audit executable. Direct PyPI advisory checks found no active advisories for all 55 pinned releases. The production frontend bundle omits the mock payment control and production application initialization rejects injected payment providers.
 
-Phase 3 remains uncommitted for review. An independent relevance set with student judgments and concurrent-load measurements are the next validation steps before a broader rollout.
+Phase 3 was subsequently approved and checkpointed. An independent relevance set with student judgments and concurrent-load measurements are the next validation steps before a broader rollout.
 
 ## Phase 2 status
 

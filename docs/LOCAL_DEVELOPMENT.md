@@ -1,5 +1,7 @@
 # Local development
 
+For Phase 4, open `/intelligence` with a verified account. Seller draft assistance is also available in the listing form. Visual search requires the pinned image model and `VISUAL_SEARCH=true`. The deterministic shopping and listing tools work without LLM credentials. [Visual model setup, provider configuration and Phase 4 verification](PHASE_4_MARKETPLACE_INTELLIGENCE.md)
+
 For the optional Phase 3 service, follow the Windows setup and pinned model acquisition steps, then start Express with the same discovery URL and private token. The new page is `/discover`. Catalogue browsing and commerce work with discovery disabled. The reproducible evaluation, seeded database guard and real-model integration test commands are in the [discovery runbook](PHASE_3_AI_DISCOVERY.md).
 
 Use Node.js 24, npm, and a local MongoDB Server 8.x installation. Commands below use `npm.cmd` so they work in PowerShell when the `npm.ps1` shim is blocked.

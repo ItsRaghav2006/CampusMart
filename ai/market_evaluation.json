@@ -1,0 +1,20 @@
+{
+  "price": {
+    "reference": 360,
+    "heldOut": 80,
+    "estimated": 80,
+    "maeInr": 134.3625
+  },
+  "duplicates": {
+    "tp": 2,
+    "fp": 0,
+    "tn": 3,
+    "fn": 1
+  },
+  "anomaly": {
+    "tp": 2,
+    "fp": 1,
+    "tn": 2,
+    "fn": 1
+  }
+}

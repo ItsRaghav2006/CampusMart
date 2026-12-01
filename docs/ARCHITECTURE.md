@@ -1,5 +1,9 @@
 # Target Architecture
 
+## Phase 4 marketplace intelligence
+
+Express owns the read-only shopping tool registry, listing drafting, live comparable prices, seller-scoped aggregations and administrator review records. The existing FastAPI service runs optional quantized image inference against a vision table in the discovery SQLite database. Text and image reconciliation run independently. A loopback-only chat provider can choose validated actions or categories. Core commerce runs independently of both providers. [Contracts and data flow](PHASE_4_MARKETPLACE_INTELLIGENCE.md)
+
 ## Implemented Phase 3 discovery path
 
 React calls Express for search, suggestions and recommendation cards. Express owns authorization and eligibility and reads the current MongoDB catalogue before returning any card. An optional authenticated loopback FastAPI process ranks IDs using CPU embeddings and a small persistent SQLite index. Express reconciles the catalogue every minute and serves database-backed results during AI downtime. [Data flow and contracts](PHASE_3_AI_DISCOVERY.md)

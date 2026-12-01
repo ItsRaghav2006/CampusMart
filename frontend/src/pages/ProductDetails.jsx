@@ -177,6 +177,7 @@ function ProductDetails() {
         </div>
       </div>
       <Recommendations surface="similar" product={id} />
+      {user?.emailVerified && <Link to={"/intelligence?listing="+id}>Ask about this listing or find alternatives</Link>}
     </div>
   );
 }

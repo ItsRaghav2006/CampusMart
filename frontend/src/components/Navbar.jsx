@@ -36,6 +36,7 @@ function Navbar() {
         ) : (
           <div className="flex items-center gap-6">
             {user.emailVerified && <Link to="/commerce">Marketplace</Link>}
+            {user.emailVerified && <Link to="/intelligence">Shopping tools</Link>}
             {user.role === "admin" && user.emailVerified && (
               <Link to="/admin">Admin Panel</Link>
             )}

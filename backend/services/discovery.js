@@ -26,7 +26,9 @@ function schedule(config, log) {
   const tick = async () => {
     if (busy) return;
     busy = true;
-    try { await sync(config); } catch { log("warn","discovery_sync_failed"); } finally { busy = false; }
+    try {
+      await sync(config);
+    } catch { log("warn","discovery_sync_failed"); } finally { busy = false; }
   };
   void tick();
   const timer = setInterval(tick,60000);
@@ -62,4 +64,4 @@ async function preferences(user) {
   }
   return { signals, recent:[...recent] };
 }
-module.exports = { available, ranked, preferences, popular, sync, schedule };
+module.exports = { available, call, ranked, preferences, popular, sync, schedule };

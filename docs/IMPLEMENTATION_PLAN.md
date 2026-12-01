@@ -60,6 +60,8 @@ The Phase 1B scope defers CI/CD, Redis, workers and the full TypeScript migratio
 
 ## Sequencing gates
 
+The approved Phase 4 marketplace intelligence scope has been implemented and verified for local pilot use. Phase 5 owns the complete UI/UX redesign. Preserve role boundaries and measured discovery and commerce workflows during that redesign. [Phase 4 evidence](PHASE_4_MARKETPLACE_INTELLIGENCE.md)
+
 The numbered estimates above are the historical roadmap. Phase 2 delivered the commerce interfaces. The approved Phase 3 discovery implementation includes working CPU inference, hybrid and lexical retrieval, recommendations and a measured synthetic baseline. Phase 4 can build on these APIs after scope review. The complete UI/UX redesign belongs to Phase 5. Independent student relevance judgments and concurrent-load measurements remain release work. [Current implementation status](PROJECT_STATUS.md)
 
 Do not start payment, messaging, or AI feature implementation until Phase 1 security/testing baseline is accepted. Do not claim ML quality without data and offline evaluation. Defer Redis, WebSockets, vector storage, and FastAPI until a delivered feature needs each one.

@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { useRequestEffect } from "../api/useRequestEffect";
 import api from "../api/axios";
 import { toast } from "react-toastify";
+import { ListingHelp } from "./Intelligence";
 
 function AddProduct() {
   const [loadFailed, setLoadFailed] = useState(false);
@@ -87,6 +88,7 @@ function AddProduct() {
         <h2 className="text-center mb-6">List a New Product</h2>
 
         <form onSubmit={handleSubmit}>
+          <ListingHelp form={form} setForm={setForm} categories={categories}/>
           <label><input type="checkbox" checked={form.deliveryEnabled} onChange={e => setForm({ ...form, deliveryEnabled: e.target.checked })} /> Offer local delivery</label>
           {form.deliveryEnabled && <label>Delivery fee (₹)<input type="number" min="0" max="1000" step="0.01" value={form.deliveryFeeMinor / 100}
             onChange={e => setForm({ ...form, deliveryFeeMinor: Math.round(Number(e.target.value) * 100) })} /></label>}

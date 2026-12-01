@@ -1,5 +1,7 @@
 # CampusMart 2.0 Product Requirements
 
+Verified students can compare live listings, search using an image and inspect asking-price evidence. Sellers review suggested listing fields before publishing and can inspect their own aggregate activity. Administrators review explainable signals and record resolutions. The shopping assistant has read-only tools. [Phase 4 behavior and limitations](PHASE_4_MARKETPLACE_INTELLIGENCE.md)
+
 Phase 3 adds a discovery page with three retrieval modes, explicit filters, suggestions, personalized and cold-start recommendations, trending and recent listings. Similar listings appear in product detail. Search metrics and recommendation metrics are evaluated on synthetic data. Real student relevance and engagement remain unmeasured. The full visual redesign is deferred to Phase 5. [Evaluation and limitations](PHASE_3_AI_DISCOVERY.md)
 
 ## Product goal and guardrails

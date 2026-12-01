@@ -76,4 +76,4 @@ async function serveImage(req, res) {
   res.set("Cache-Control", managed ? "public, max-age=86400" : "no-cache").type("image/webp").send(data);
 }
 
-module.exports = { MAX_UPLOAD, withImage, removeManaged, serveImage };
+module.exports = { MAX_UPLOAD, normalize, newName, legacyName, withImage, removeManaged, serveImage };

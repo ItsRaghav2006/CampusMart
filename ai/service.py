@@ -98,3 +98,8 @@ def recommend(p: Preferences):
         if p.signals and not any(d["id"] in p.signals for d in app.state.index.docs):
             return []
         return app.state.index.recommend(p.signals, p.popular, 100, app.state.mix)
+
+
+from vision import mount
+
+mount(app,[Depends(auth)],ROOT / ".local/catalog.sqlite")

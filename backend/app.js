@@ -60,6 +60,7 @@ function createApp(config, { sendMail = createMailer(config), log = logger, limi
   app.use("/api/auth", require("./routes/authRoutes"));
   app.use("/api/market", require("./routes/marketRoutes"));
   app.use("/api/discovery", require("./routes/discoveryRoutes"));
+  app.use("/api/intelligence", require("./routes/intelligenceRoutes"));
   app.use("/api/orders", require("./routes/orderRoutes"));
   app.use("/api/admin", require("./routes/adminRoutes"));
   app.use("/api/categories", require("./routes/categoryRoutes"));

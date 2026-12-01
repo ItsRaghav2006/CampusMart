@@ -25,11 +25,11 @@ const search = z.strictObject({ q:term.default(""), mode:z.enum(["lexical","sema
   min:z.coerce.number().nonnegative().default(0), max:z.coerce.number().nonnegative().default(1e10), condition:z.enum(["used","new"]).optional(),
   sort:z.enum(["relevance","low","high","newest"]).default("relevance"), page:z.coerce.number().int().min(1).max(1000).default(1) }).refine(q=>q.min<=q.max);
 
-router.get("/search",validate({query:search}),async(req,res)=>{
-  const q=req.input.query;
+async function searchProducts(config, args) {
+  const q=search.parse(args);
   const filter={...available, price:{$gte:q.min,$lte:q.max}, ...(q.category && {category:q.category}), ...(q.condition && {product_condition:q.condition})};
   const category=q.category ? await Category.findById(q.category).select("name").lean() : null;
-  const ids=q.q && await ranked(req.app.locals.config,"/search",{q:q.q,mode:q.mode,category:category?.name || "",condition:q.condition || "",min_price:q.min,max_price:q.max,limit:1000});
+  const ids=q.q && await ranked(config,"/search",{q:q.q,mode:q.mode,category:category?.name || "",condition:q.condition || "",min_price:q.min,max_price:q.max,limit:1000});
   let rows, source;
   if (ids?.length) {
     const docs=await Product.find({...filter,_id:{$in:ids}}).select(fields).lean();
@@ -47,8 +47,9 @@ router.get("/search",validate({query:search}),async(req,res)=>{
   }
   if(q.sort==="low" || q.sort==="high") rows.sort((a,b)=>(a.price-b.price)*(q.sort==="low"?1:-1) || String(a._id).localeCompare(String(b._id)));
   if(q.sort==="newest") rows.sort((a,b)=>b.createdAt-a.createdAt || String(a._id).localeCompare(String(b._id)));
-  res.json({source,total:rows.length,items:rows.slice((q.page-1)*12,q.page*12)});
-});
+  return {source,total:rows.length,items:rows.slice((q.page-1)*12,q.page*12)};
+}
+router.get("/search",validate({query:search}),async(req,res)=>res.json(await searchProducts(req.app.locals.config,req.input.query)));
 router.get("/suggest",validate({query:z.strictObject({q:term.min(1)})}),async(req,res)=>{
   const pattern={$regex:RegExp.escape(req.input.query.q),$options:"i"};
   const [rows,categories]=await Promise.all([Product.find({...available,product_name:pattern}).sort({product_name:1}).select("product_name").limit(12).lean(),Category.find({name:pattern}).select("name").limit(3).lean()]);
@@ -65,6 +66,9 @@ router.get("/recommend",protect.optional,validate({query:z.strictObject({surface
   const user=req.user?._id;
   if(surface==="recent" && !user) return res.sendStatus(401);
   if((surface==="similar" && !product)||(surface==="category" && !category)) return res.sendStatus(400);
+  res.json(await recommendations(req.app.locals.config,user,{surface,product,category}));
+});
+async function recommendations(config,user,{surface,product,category}){
   const filter={...available,...(user && {seller:{$ne:user}}),...(surface==="category" && {category})};
   const purchased=user ? await Order.distinct("product",{buyer:user,order_status:"Completed"}) : [];
   const excluded=new Set(purchased.map(String));
@@ -72,7 +76,7 @@ router.get("/recommend",protect.optional,validate({query:z.strictObject({surface
   const popularity=await popular();
   if(surface==="similar"){
     const anchor=await Product.findOne({...available,_id:product}).select("category").lean();
-    if(!anchor) return res.json({items:[]});
+    if(!anchor) return {items:[]};
     signals={[product]:1};excluded.add(product);filter.category=anchor.category;reason="In the same category";
   }
   if(surface==="personal" || surface==="recent"){
@@ -85,7 +89,7 @@ router.get("/recommend",protect.optional,validate({query:z.strictObject({surface
       const visible=await Product.distinct("_id",{approval_status:{$in:["Approved","Sold"]},_id:{ $in:Object.keys(signals) }});
       const usable=Object.fromEntries(visible.map(i=>[String(i),signals[String(i)]]));
       if(Object.keys(usable).length){
-        order=await ranked(req.app.locals.config,"/recommend",{signals:usable,popular:{}}) || [];
+        order=await ranked(config,"/recommend",{signals:usable,popular:{}}) || [];
         if(order.length && surface==="personal") reason="Related to your recent interests";
       }
     }
@@ -98,6 +102,8 @@ router.get("/recommend",protect.optional,validate({query:z.strictObject({surface
     const fresh=await Product.find({...filter,_id:{$nin:[...excluded,...items.map(d=>d._id),...Object.keys(signals)]}}).select(fields).sort({createdAt:-1,_id:1}).limit(12-items.length).lean();
     items.push(...fresh);
   }
-  res.json({items:items.map(d=>({...d,reason:map.has(String(d._id)) ? (reason==="Available on campus" && popularity[String(d._id)] ? "Popular on campus" : reason) : "Available on campus"}))});
-});
+  return {items:items.map(d=>({...d,reason:map.has(String(d._id)) ? (reason==="Available on campus" && popularity[String(d._id)] ? "Popular on campus" : reason) : "Available on campus"}))};
+}
 module.exports=router;
+module.exports.searchProducts=searchProducts;
+module.exports.recommendations=recommendations;
