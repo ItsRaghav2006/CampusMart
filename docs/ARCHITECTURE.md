@@ -1,5 +1,9 @@
 # Target Architecture
 
+## Implemented Phase 3 discovery path
+
+React calls Express for search, suggestions and recommendation cards. Express owns authorization and eligibility and reads the current MongoDB catalogue before returning any card. An optional authenticated loopback FastAPI process ranks IDs using CPU embeddings and a small persistent SQLite index. Express reconciles the catalogue every minute and serves database-backed results during AI downtime. [Data flow and contracts](PHASE_3_AI_DISCOVERY.md)
+
 ## Phase 1 implementation
 
 The running application remains a modular Express application with MongoDB and the existing `/api` routes. `app.js` configures middleware, health and routes without opening a database connection. `server.js` validates configuration and starts only after MongoDB and the account index are ready. Strict Zod request schemas feed the controllers, and an allowlisted TypeScript logger omits raw request data and exception details. See [local development](LOCAL_DEVELOPMENT.md).

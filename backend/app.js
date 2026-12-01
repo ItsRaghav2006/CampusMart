@@ -10,7 +10,9 @@ const { serveImage } = require("./services/images");
 
 const { logger } = require("./services/logger.mts");
 
-function createApp(config, { sendMail = createMailer(config), log = logger, limits = {}, provider = require('./services/payments').razorpay(config) } = {}) {
+function createApp(config, { sendMail = createMailer(config), log = logger, limits = {}, provider } = {}) {
+  if (provider && config.NODE_ENV === "production") throw new Error("Injected payment providers require a development or test environment");
+  provider ??= require("./services/payments").razorpay(config);
   const app = express();
   app.disable("x-powered-by");
   Object.assign(app.locals, { config, sendMail, log, provider });
@@ -57,6 +59,7 @@ function createApp(config, { sendMail = createMailer(config), log = logger, limi
   app.get("/uploads/:filename", serveImage);
   app.use("/api/auth", require("./routes/authRoutes"));
   app.use("/api/market", require("./routes/marketRoutes"));
+  app.use("/api/discovery", require("./routes/discoveryRoutes"));
   app.use("/api/orders", require("./routes/orderRoutes"));
   app.use("/api/admin", require("./routes/adminRoutes"));
   app.use("/api/categories", require("./routes/categoryRoutes"));

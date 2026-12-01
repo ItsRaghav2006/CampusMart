@@ -31,6 +31,7 @@ async function start() {
       throw new Error("Account index unavailable");
     }
     const server = createApp(config).listen(config.PORT, config.HOST);
+    server.once("close", require("./services/discovery").schedule(config, logger));
     const io = require("./services/realtime").attachRealtime(server, config, logger);
     server.on("listening", () => logger("info", "server_listening", { port: config.PORT }));
     for (const signal of ["SIGINT", "SIGTERM"]) {

@@ -14,6 +14,9 @@ const schema = z.object({
   JWT_SECRET: z.string().min(32).refine(value => !/^replace[-_]/i.test(value)),
   PORT: z.coerce.number().int().min(1).max(65535).default(5000),
   HOST: z.string().default("127.0.0.1"),
+  DISCOVERY_URL: z.string().regex(/^http:\/\/127\.0\.0\.1:\d{1,5}$/).optional(),
+  DISCOVERY_TOKEN: z.string().min(32).optional(),
+  DISCOVERY_TIMEOUT_MS: z.coerce.number().int().min(10).max(10000).default(1800),
   CHECKOUT_MINUTES: z.coerce.number().int().min(1).max(60).default(15),
   FULFILLMENT_DAYS: z.coerce.number().int().min(1).max(30).default(7),
   RAZORPAY_KEY_ID: z.string().regex(/^rzp_test_[a-zA-Z0-9]+$/).optional(),
@@ -38,6 +41,7 @@ function loadConfig(env = process.env) {
     throw new Error("Invalid configuration keys: " + [...new Set(result.error.issues.map(issue => issue.path.join(".")))].join(", "));
   }
   const config = result.data;
+  if (Boolean(config.DISCOVERY_URL) !== Boolean(config.DISCOVERY_TOKEN)) throw new Error("Configure DISCOVERY_URL and DISCOVERY_TOKEN together");
   if (config.NODE_ENV === "production" && (config.MAIL_MODE !== "smtp" || !config.APP_ORIGIN.startsWith("https://") || config.CORS_ORIGINS.some(url => !url.startsWith("https://")))) {
     throw new Error("Production requires SMTP and HTTPS for APP_ORIGIN and CORS_ORIGINS");
   }

@@ -1,5 +1,7 @@
 # CampusMart 2.0 Product Requirements
 
+Phase 3 adds a discovery page with three retrieval modes, explicit filters, suggestions, personalized and cold-start recommendations, trending and recent listings. Similar listings appear in product detail. Search metrics and recommendation metrics are evaluated on synthetic data. Real student relevance and engagement remain unmeasured. The full visual redesign is deferred to Phase 5. [Evaluation and limitations](PHASE_3_AI_DISCOVERY.md)
+
 ## Product goal and guardrails
 
 The Phase 2 student experience includes public campus handovers, optional seller delivery with an upfront fee, verified-student chat, offers, and a single buyer allocation per listing. Inspect the goods before recording cash or direct UPI payment. Only the buyer requests a handover code, and only the associated seller submits it. Participants may report a missed meeting or open a dispute. Completed counterparties can publish one review each. Administrators maintain pickup locations, moderate reported reviews, record dispute resolutions and check sandbox payments. [Commerce acceptance and operating rules](PHASE_2_COMMERCE.md)

@@ -2,6 +2,16 @@
 
 Last updated: 1 December 2026 (IST)
 
+## Phase 3 implementation checkpoint
+
+Phase 2 checkpoint `90831ed` includes the development-only loopback demo checkout. Its 31 regressions passed and the isolated demo services were stopped. Demo database files were preserved. User feedback identifies an outdated appearance, overly simple layouts and an inconsistent visual theme. The full UI/UX redesign is scheduled for Phase 5.
+
+**Phase 3 complete for the local pilot.** Implemented quantized CPU inference, transactional SQLite indexing, three retrieval modes, personal and cold-start recommendations, real catalogue suggestions, and Express eligibility revalidation. Semantic search recorded NDCG@10 of 0.9192 against BM25 at 0.7625 and hybrid at 0.9012 across 83 synthetic queries. Personalized top-ten hit rate was 0.5556 against popularity at 0.0707. [Full metrics, limitations and commands](PHASE_3_AI_DISCOVERY.md)
+
+Verification on isolated data passed 35 Node tests with the AI and browser flags enabled and five Python tests. The Node suite included all 31 Phase 2 regressions, Edge search-to-checkout, stale ID filtering, timeout recovery, real FastAPI inference, and the synthetic seeder's refusal to write into a populated database. Backend lint/type-check/build, frontend lint/build, Ruff and Git diff checks passed. Both npm audits reported zero known vulnerabilities. Application Control blocked the pip-audit executable. Direct PyPI advisory checks found no active advisories for all 55 pinned releases. The production frontend bundle omits the mock payment control and production application initialization rejects injected payment providers.
+
+Phase 3 remains uncommitted for review. An independent relevance set with student judgments and concurrent-load measurements are the next validation steps before a broader rollout.
+
 ## Phase 2 status
 
 - [x] Local Phase 1 checkpoint `9e52334` on develop. Phase 2 remains in the working tree.

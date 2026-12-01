@@ -1,4 +1,5 @@
 import Reputation from "../components/Reputation";
+import { Recommendations } from "./Discovery";
 import { useCallback, useState, useContext, useRef } from "react";
 import { useRequestEffect } from "../api/useRequestEffect";
 import { useParams, Link } from "react-router-dom";
@@ -175,6 +176,7 @@ function ProductDetails() {
           </div>
         </div>
       </div>
+      <Recommendations surface="similar" product={id} />
     </div>
   );
 }

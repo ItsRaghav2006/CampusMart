@@ -1,5 +1,7 @@
 # Local development
 
+For the optional Phase 3 service, follow the Windows setup and pinned model acquisition steps, then start Express with the same discovery URL and private token. The new page is `/discover`. Catalogue browsing and commerce work with discovery disabled. The reproducible evaluation, seeded database guard and real-model integration test commands are in the [discovery runbook](PHASE_3_AI_DISCOVERY.md).
+
 Use Node.js 24, npm, and a local MongoDB Server 8.x installation. Commands below use `npm.cmd` so they work in PowerShell when the `npm.ps1` shim is blocked.
 
 1. Run `npm.cmd ci` in both `backend` and `frontend`.

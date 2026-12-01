@@ -24,6 +24,7 @@ function Home() {
             <button onClick={scrollToProducts} className="btn">
               Shop Now
             </button>
+            <Link to="/discover" className="btn btn-secondary">Discover listings</Link>
             {!user ? (
               <Link to="/register" className="btn btn-secondary">
                 Start Selling

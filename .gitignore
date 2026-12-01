@@ -1,5 +1,9 @@
 # Node modules
 node_modules/
+.venv-discovery/
+ai/.local/
+__pycache__/
+.ruff_cache/
 
 # Environment variables
 .env

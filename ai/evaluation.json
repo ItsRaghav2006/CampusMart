@@ -1,0 +1,62 @@
+{
+  "platform": "Windows-10-10.0.26300-SP0",
+  "cpu": "Intel64 Family 6 Model 186 Stepping 2, GenuineIntel",
+  "version": "minilm-mean-v1-751bff37182d3f1213fa05d7196b954e230abad9",
+  "load_s": 0.06975660007447004,
+  "index_s": 0.6026435999665409,
+  "index_bytes": 937984,
+  "queries": 83,
+  "catalogue": 500,
+  "eligible": 440,
+  "lexical": {
+    "p5": 0.7663,
+    "r5": 0.1817,
+    "r10": 0.3617,
+    "ndcg10": 0.7625,
+    "mrr10": 0.7631,
+    "ms": 0.8152
+  },
+  "semantic": {
+    "p5": 0.9253,
+    "r5": 0.2314,
+    "r10": 0.4561,
+    "ndcg10": 0.9192,
+    "mrr10": 0.9347,
+    "ms": 1.2969
+  },
+  "hybrid": {
+    "p5": 0.8988,
+    "r5": 0.2245,
+    "r10": 0.4495,
+    "ndcg10": 0.9012,
+    "mrr10": 0.9145,
+    "ms": 2.2063
+  },
+  "popular": {
+    "precision": 0.0081,
+    "recall": 0.032,
+    "ndcg": 0.0186,
+    "mrr": 0.0209,
+    "hit": 0.0707,
+    "coverage": 0.0318,
+    "cold_hit": 0.0667
+  },
+  "content": {
+    "precision": 0.0545,
+    "recall": 0.2407,
+    "ndcg": 0.1688,
+    "mrr": 0.1999,
+    "hit": 0.4343,
+    "coverage": 0.7727,
+    "cold_hit": 0.0667
+  },
+  "personalized": {
+    "precision": 0.0818,
+    "recall": 0.3418,
+    "ndcg": 0.2331,
+    "mrr": 0.2509,
+    "hit": 0.5556,
+    "coverage": 0.775,
+    "cold_hit": 0.0667
+  }
+}

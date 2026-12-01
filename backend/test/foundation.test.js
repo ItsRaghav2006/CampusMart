@@ -428,6 +428,7 @@ test("general and authentication rate limits reject excess requests with retry g
 });
 
 test("production forbids local mail or insecure origins and invalid config names keys only", () => {
+  assert.throws(() => createApp({ ...config, NODE_ENV:"production" },{sendMail:async()=>{},provider:{}}), /Injected payment providers/);
   assert.throws(() => loadConfig({ ...env, NODE_ENV: "production" }), /requires SMTP and HTTPS/);
   assert.throws(() => loadConfig({ ...env, JWT_SECRET: "private-incorrect-value" }), error => (
     error.message.includes("JWT_SECRET") && !error.message.includes("private-incorrect-value")
@@ -546,7 +547,11 @@ if (process.env.CAMPUSMART_BROWSER_SMOKE === "1") test("browser reserves a listi
       globalThis.localStorage.setItem("token", token);
       globalThis.localStorage.setItem("user", JSON.stringify(user));
     }, { token: tokenFor(fixtures.buyer), user: { _id: fixtures.buyer.id, name: "Buyer", role: "student", emailVerified: true } });
-    await page.goto(ui + "/product/" + listing.id);
+    await page.goto(ui + "/discover");
+    await page.getByLabel("Search campus listings").fill("Browser smoke textbook");
+    await page.getByRole("link",{name:"Browser smoke textbook"}).first().click();
+    await page.waitForURL(ui + "/product/" + listing.id);
+    await page.getByRole("heading",{name:"Similar listings"}).waitFor();
     await page.getByRole("button", { name: "Buy Now" }).click();
     await page.waitForURL(ui + "/commerce");
     const card = page.getByRole("group").filter({ hasText: "Browser smoke textbook" });
@@ -555,6 +560,74 @@ if (process.env.CAMPUSMART_BROWSER_SMOKE === "1") test("browser reserves a listi
     assert.equal((await Order.findOne({ product: listing._id })).method, "cash");
     assert.deepEqual(errors, []);
   } finally { await browser?.close(); await stop(vite); }
+});
+
+test("discovery fallback enforces filters, prevents cross-user history reads and survives timeout", async () => {
+  const listing=await Product.create({seller:fixtures.seller._id,product_name:"Fallback ledger",category:fixtures.category._id,price:350,meeting_location:"Gate",approval_status:"Approved"});
+  const query="/api/discovery/search?q=Fallback%20ledger";
+  assert.equal((await request(query+"&max=300")).data.total,0);
+  assert.equal((await request(query+"&min=300&max=400")).data.items[0]._id,listing.id);
+  assert.equal((await request(query+"&min=500&max=10")).status,400);
+  assert.equal((await request("/api/discovery/recommend?surface=recent")).status,401);
+  const token=tokenFor(fixtures.buyer);
+  assert.equal((await request("/api/discovery/recommend?surface=personal&user="+fixtures.seller.id,{token})).status,400);
+  const slow=require("node:http").createServer(()=>{});
+  slow.listen(0,"127.0.0.1");await once(slow,"listening");
+  const original=config.DISCOVERY_TIMEOUT_MS;
+  try {
+    Object.assign(config,{DISCOVERY_URL:"http://127.0.0.1:"+slow.address().port,DISCOVERY_TOKEN:secret,DISCOVERY_TIMEOUT_MS:40});
+    assert.equal((await request(query)).data.source,"catalogue");
+    const rec=await request("/api/discovery/recommend?surface=trending",{token:tokenFor(fixtures.seller)});
+    assert.ok(rec.data.items.every(p=>p._id!==listing.id));
+  } finally {delete config.DISCOVERY_URL;delete config.DISCOVERY_TOKEN;config.DISCOVERY_TIMEOUT_MS=original;slow.closeAllConnections();await new Promise(r=>slow.close(r));}
+});
+
+if(process.env.CAMPUSMART_AI_TEST==="1") test("real FastAPI model sync, search, personalized ranking and stale candidate revalidation",async()=>{
+  const port=await freePort();
+  const cwd=path.resolve(__dirname,"../../ai");
+  const py=process.env.DISCOVERY_PYTHON || path.resolve(cwd,"../.venv-discovery/Scripts/python.exe");
+  const child=launch(py,["-m","uvicorn","service:app","--host","127.0.0.1","--port",String(port)],{cwd,env:{...process.env,DISCOVERY_TOKEN:secret,DISCOVERY_DB:path.join(root,"integration.sqlite")}});
+  Object.assign(config,{DISCOVERY_URL:"http://127.0.0.1:"+port,DISCOVERY_TOKEN:secret});
+  try {
+    await waitFor(child,"Uvicorn running");
+    assert.equal((await fetch(config.DISCOVERY_URL+"/health")).status,403);
+    const health=await fetch(config.DISCOVERY_URL+"/health",{headers:{Authorization:"Bearer "+secret}});
+    assert.equal((await health.json()).ready,true);
+    const common={seller:fixtures.seller._id,category:fixtures.category._id,price:95,meeting_location:"Library",approval_status:"Approved"};
+    const [p,q]=await Product.create([{...common,product_name:"Carbon badminton racket"},{...common,product_name:"Badminton racket with shuttlecocks"}]);
+    const sync=()=>require("../services/discovery").sync(config);
+    await sync();assert.equal((await sync()).embedded,0);
+    for(const mode of ["lexical","semantic","hybrid"]){
+      const result=await request("/api/discovery/search?q=badminton&mode="+mode);
+      assert.equal(result.data.source,mode);assert.ok(result.data.items.some(d=>d._id===p.id));
+    }
+    const token=tokenFor(fixtures.buyer);
+    await request("/api/market/wishlist/"+p.id,{method:"PUT",token});
+    const rec=await request("/api/discovery/recommend?surface=personal",{token});
+    assert.ok(rec.data.items.some(d=>d._id===q.id && d.reason==="Related to your recent interests"));
+    await request("/api/market/wishlist/"+p.id,{method:"DELETE",token});
+    await Product.updateOne({_id:p.id},{approval_status:"Rejected"});
+    await Product.deleteOne({_id:q.id});
+    const stale=await request("/api/discovery/search?q=badminton&mode=hybrid");
+    assert.ok(stale.data.items.every(d=>![p.id,q.id].includes(d._id)));
+    await sync();
+  } finally {delete config.DISCOVERY_URL;delete config.DISCOVERY_TOKEN;await stop(child);}
+});
+
+if(process.env.CAMPUSMART_AI_TEST==="1") test("synthetic seeder creates an isolated catalogue and refuses a populated target",async()=>{
+  const execFile=require("node:util").promisify(require("node:child_process").execFile);
+  const ai=path.resolve(__dirname,"../../ai");
+  const python=process.env.DISCOVERY_PYTHON || path.resolve(ai,"../.venv-discovery/Scripts/python.exe");
+  const fixture=path.join(root,"synthetic.json");
+  const {stdout}=await execFile(python,[path.join(ai,"dataset.py")],{windowsHide:true,maxBuffer:2000000});
+  await require("node:fs/promises").writeFile(fixture,stdout);
+  const uri=env.MONGO_URI.replace("/campusmart_test","/campusmart_synthetic_test")+"?replicaSet=campusTest";
+  const args=[path.resolve(__dirname,"../scripts/seed-discovery.js"),fixture,uri];
+  await execFile(process.execPath,args,{windowsHide:true});
+  const db=mongoose.connection.client.db("campusmart_synthetic_test");
+  assert.equal(await db.collection("products").countDocuments(),500);
+  assert.equal(await db.collection("users").countDocuments(),100);
+  await assert.rejects(execFile(process.execPath,args,{windowsHide:true}),/must be empty/);
 });
 
 test("failed order persistence rolls back inventory and permits a retry", async t => {
