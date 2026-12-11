@@ -60,8 +60,18 @@ The Phase 1B scope defers CI/CD, Redis, workers and the full TypeScript migratio
 
 ## Sequencing gates
 
+The Phase 6.2B local application-wide audit precedes portfolio work. The review is available on port 5197 for owner visual approval. Public release remains gated by the infrastructure advisories documented in Phase 6. [Final UI audit](PHASE_6_2B_FINAL_UI_AUDIT.md)
+
+Phase 6 uses an authenticated single-host Compose stack, durable Mongo notice outbox and optional monitoring. Local acceptance passed on 3 December 2026. Public release requires image advisory triage, hosted CI and institutional configuration. Detailed evidence is tracked in [Project status](PROJECT_STATUS.md).
+
+Phase 5 delivers the reference-led CampusMart UI, continued use of the existing commerce and intelligence APIs, and an isolated browser review. Broader cross-device and assistive-technology verification remains release work. [Phase 5 evidence](PHASE_5_UI_UX.md)
+
 The approved Phase 4 marketplace intelligence scope has been implemented and verified for local pilot use. Phase 5 owns the complete UI/UX redesign. Preserve role boundaries and measured discovery and commerce workflows during that redesign. [Phase 4 evidence](PHASE_4_MARKETPLACE_INTELLIGENCE.md)
 
 The numbered estimates above are the historical roadmap. Phase 2 delivered the commerce interfaces. The approved Phase 3 discovery implementation includes working CPU inference, hybrid and lexical retrieval, recommendations and a measured synthetic baseline. Phase 4 can build on these APIs after scope review. The complete UI/UX redesign belongs to Phase 5. Independent student relevance judgments and concurrent-load measurements remain release work. [Current implementation status](PROJECT_STATUS.md)
 
 Do not start payment, messaging, or AI feature implementation until Phase 1 security/testing baseline is accepted. Do not claim ML quality without data and offline evaluation. Defer Redis, WebSockets, vector storage, and FastAPI until a delivered feature needs each one.
+
+Phase 6.2 refines registration, profile updates, commerce workspaces and catalogue relevance before portfolio preparation. [Phase 6.2 evidence](PHASE_6_2_PRODUCT_REFINEMENT.md)
+
+Phase 6.3 security review and Phase 7 portfolio preparation are tracked together in the [final release report](FINAL_RELEASE_REPORT.md). Git publication requires owner approval. Public deployment remains a separate gate.

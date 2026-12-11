@@ -1,10 +1,12 @@
+import {DataTable, PageHeading} from "../components/Workspace";
+import {formatPrice} from "../formatPrice";
 import { useCallback, useState } from "react";
 import { useRequestEffect } from "../api/useRequestEffect";
 import api, { assetUrl } from "../api/axios";
-import { toast } from "react-toastify";
 
 function AdminOrders() {
-  const [orders, setOrders] = useState([]);
+  const [orders, setOrders] = useState(null);
+  const [loadFailed,setLoadFailed]=useState(false);
 
   const fetchOrders = useCallback(async (signal) => {
     try {
@@ -12,88 +14,22 @@ function AdminOrders() {
       setOrders(res.data);
     } catch {
       if (signal?.aborted) return;
-      toast.error("Failed to fetch orders");
+      setLoadFailed(true);
     }
   }, []);
 
   useRequestEffect(fetchOrders);
 
-  return (
-    <div className="container mt-8">
-      <h2 className="section-title mb-6">All Orders</h2>
-
-      {orders.length === 0 ? (
-        <p className="text-muted">No orders found</p>
-      ) : (
-        <div className="grid grid-cols-3 gap-4">
-          {orders.map((order) => (
-            <div key={order._id} className="card flex flex-col">
-
-              {/* Product Image */}
-              <div className="card-img-container">
-                {order.product?.image ? (
-                  <img
-                    src={assetUrl(order.product.image)}
-                    alt={order.product.product_name}
-                    className="card-img"
-                  />
-                ) : (
-                  <div className="flex items-center justify-center h-full">
-                    No Image
-                  </div>
-                )}
-              </div>
-
-              {/* Content */}
-              <div className="card-content flex flex-col flex-1">
-                <h4 className="card-title">
-                  {order.product?.product_name || "Deleted Product"}
-                </h4>
-
-                <div className="card-price">
-                  ₹{order.price}
-                </div>
-
-                <p className="text-muted text-sm">
-                  👤 Buyer: {order.buyer?.name}
-                </p>
-
-                <p className="text-muted text-sm">
-                  📧 {order.buyer?.email}
-                </p>
-
-                {/* STATUS */}
-                <span
-                  className="badge mt-2"
-                  style={{
-                    background:
-                      order.order_status === "Completed"
-                        ? "green"
-                        : order.order_status === "Cancelled"
-                        ? "red"
-                        : "orange",
-                  }}
-                >
-                  {order.order_status}
-                </span>
-
-                {/* PAYMENT */}
-                <span className="text-sm mt-2">
-                  💳 {order.payment_status}
-                </span>
-
-                {/* DATE */}
-                <span className="text-xs text-muted mt-2">
-                  {new Date(order.createdAt).toLocaleString()}
-                </span>
-
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
+  const [query,setQuery]=useState("");
+  const [status,setStatus]=useState("");
+  const visible=orders?.filter(order=>(!status||order.order_status===status) && [order.product?.product_name,order.buyer?.name,order._id.slice(-8)].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+  return <main className="workspace-page"><PageHeading title="Orders"/>
+    <div className="workspace-toolbar"><label>Search orders<input type="search" value={query} onChange={e=>setQuery(e.target.value)}/></label><label>Status<select value={status} onChange={e=>setStatus(e.target.value)}><option value="">All statuses</option>{[...new Set(orders?.map(order=>order.order_status)??[])].map(value=><option key={value}>{value}</option>)}</select></label></div>
+    {loadFailed ? <p role="alert">Could not load orders.</p> : !visible ? <p role="status">Loading orders?</p> : !visible.length ? <p role="status">No matching orders.</p> :
+      <DataTable caption="Marketplace orders" columns={["Order","Listing","Buyer","Total","Order status","Payment","Date"]}>
+        {visible.map(order=><tr key={order._id}><th scope="row">{order._id.slice(-8)}</th><td><div className="data-item">{order.product?.image && <img src={assetUrl(order.product.image)} alt=""/>}{order.product?.product_name||"Unavailable listing"}</div></td><td>{order.buyer?.name||"Former member"}</td><td>{formatPrice((order.totalMinor??order.price*100)/100)}</td><td><span className="state-pill">{order.order_status}</span></td><td>{order.payment_status==="Mutual"?"Confirmed by both parties":order.payment_status}</td><td>{new Date(order.createdAt).toLocaleDateString()}</td></tr>)}
+      </DataTable>}
+  </main>;
 }
 
 export default AdminOrders;

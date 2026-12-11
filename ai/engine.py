@@ -10,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 import onnxruntime as ort
+from inference_timing import measure_inference
 from tokenizers import Tokenizer
 
 ROOT = Path(__file__).resolve().parent
@@ -43,7 +44,8 @@ class Encoder:
                     ("token_type_ids", "type_ids"),
                 ]
             }
-            hidden = self.session.run(None, inputs)[0]
+            with measure_inference():
+                hidden = self.session.run(None, inputs)[0]
             mask = inputs["attention_mask"][:, :, None]
             means = (hidden * mask).sum(1) / mask.sum(1)
             vectors.extend(
@@ -62,6 +64,13 @@ def words(text):
 class Index:
     def __init__(self, db, encoder):
         self.db = sqlite3.connect(db, check_same_thread=False)
+        try:
+            self.initialize(encoder)
+        except Exception:
+            self.db.close()
+            raise
+
+    def initialize(self, encoder):
         self.db.execute(
             "CREATE TABLE IF NOT EXISTS items(id TEXT PRIMARY KEY, data TEXT, fingerprint TEXT, vector BLOB)"
         )

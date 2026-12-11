@@ -1,5 +1,9 @@
+import { createRequire } from "node:module";
+const localRequire = createRequire(import.meta.url);
 type Level = "info" | "warn" | "error";
 type LogFields = {
+  route?: string;
+  durationMs?: number;
   requestId?: string;
   method?: string;
   status?: number;
@@ -10,6 +14,9 @@ type LogFields = {
 };
 
 export function logger(level: Level, event: string, fields: LogFields = {}): void {
-  const { requestId, method, status, port, purpose, reason, action } = fields;
-  console.log(JSON.stringify({ level, event, requestId, method, status, port, purpose, reason, action }));
+  const { requestId, method, route, durationMs, status, port, purpose, reason, action } = fields;
+  if (event.endsWith("_failed") || event === "notification_stream_interrupted") {
+    localRequire("./telemetry").events.inc({event});
+  }
+  console.log(JSON.stringify({ timestamp:new Date().toISOString(), service:'api', level, event, requestId, method, route, durationMs, status, port, purpose, reason, action }));
 }

@@ -8,10 +8,20 @@ const publicText = text => String(text || "").replace(/[\w.+-]+@[\w.-]+\.[a-z]{2
 
 async function call(config, path, body, timeout = 1800) {
   if (!config.DISCOVERY_URL || !config.DISCOVERY_TOKEN) throw new Error("Discovery offline");
+  const telemetry = require("./telemetry");
+  const stop = telemetry.ai.startTimer({operation:path});
+  try {
   const r = await fetch(config.DISCOVERY_URL + path, { method: "POST", redirect: "error", signal: AbortSignal.timeout(timeout),
-    headers: { Authorization: "Bearer " + config.DISCOVERY_TOKEN, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    headers: { "X-Request-Id":telemetry.context.getStore() || require("node:crypto").randomUUID(), Authorization: "Bearer " + config.DISCOVERY_TOKEN, "Content-Type": "application/json" }, body: JSON.stringify(body) });
   if (!r.ok) throw new Error("Discovery unavailable");
-  return r.json();
+  const result = await r.json();
+  const timing = /^onnx;dur=(\d+(?:\.\d+)?)$/.exec(r.headers.get("Server-Timing") || "");
+  if (timing) telemetry.inference.observe({operation:path},Number(timing[1])/1000);
+  telemetry.aiAvailable.set(1);
+  if (path.includes("sync")) telemetry.synced.set({operation:path},Date.now()/1000);
+  return result;
+  } catch (error) { telemetry.aiAvailable.set(0); throw error; }
+  finally { stop(); }
 }
 async function sync(config) {
   const rows = await Product.find({approval_status:{$in:["Approved","Sold"]}}).select("product_name description category price product_condition approval_status availability +allocation").populate("category","name").lean();
@@ -22,18 +32,7 @@ async function sync(config) {
 }
 function schedule(config, log) {
   if (!config.DISCOVERY_URL) return () => {};
-  let busy = false;
-  const tick = async () => {
-    if (busy) return;
-    busy = true;
-    try {
-      await sync(config);
-    } catch { log("warn","discovery_sync_failed"); } finally { busy = false; }
-  };
-  void tick();
-  const timer = setInterval(tick,60000);
-  timer.unref();
-  return () => clearInterval(timer);
+  return require("./scheduler").scheduleTask(() => sync(config),60000,() => log("warn","discovery_sync_failed"));
 }
 async function ranked(config, endpoint, body) {
   try { return ids.parse(await call(config, endpoint, body, config.DISCOVERY_TIMEOUT_MS)); }

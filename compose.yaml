@@ -1,0 +1,97 @@
+name: campusmart
+x-log-policy: &log-policy
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+services:
+  key-init:
+    image: mongo:8.0.40@sha256:a41c17abd625b1417858c7c316906cf295f219a8d2fa19340b96be04b3233908
+    entrypoint: ["/bin/bash","-ec"]
+    command: ["if [ ! -s /keys/member ]; then umask 077; openssl rand -base64 756 > /keys/member; fi; chown mongodb:mongodb /keys/member; chmod 400 /keys/member"]
+    volumes: ["member-key:/keys"]
+  mongo:
+    logging: *log-policy
+    image: mongo:8.0.40@sha256:a41c17abd625b1417858c7c316906cf295f219a8d2fa19340b96be04b3233908
+    command: ["mongod","--replSet","campus","--keyFile","/keys/member","--bind_ip_all"]
+    restart: unless-stopped
+    depends_on:
+      key-init: {condition: service_completed_successfully}
+    volumes: ["database:/data/db","member-key:/keys:ro"]
+    healthcheck:
+      test: ["CMD","mongosh","--quiet","--eval","quit(db.adminCommand({ping:1}).ok ? 0 : 1)"]
+      interval: 10s
+      timeout: 6s
+      retries: 12
+  mongo-init:
+    image: mongo:8.0.40@sha256:a41c17abd625b1417858c7c316906cf295f219a8d2fa19340b96be04b3233908
+    network_mode: service:mongo
+    depends_on:
+      mongo: {condition: service_healthy}
+    environment:
+      MONGO_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?required}
+      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD:?required}
+    volumes: ["./ops/init-mongo.js:/init.js:ro"]
+    entrypoint: ["mongosh","--quiet","mongodb://127.0.0.1:27017/?directConnection=true","/init.js"]
+  ai:
+    cpus: 2.0
+    mem_limit: 2g
+    logging: *log-policy
+    build: ./ai
+    restart: unless-stopped
+    environment:
+      DISCOVERY_TOKEN: ${DISCOVERY_TOKEN:?required}
+    volumes: ["./ai/.local/model:/app/.local/model:ro","./ai/.local/vision:/app/.local/vision:ro","ai-index:/data"]
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://localhost:8000/health/live',timeout=2)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+  api:
+    logging: *log-policy
+    build: ./backend
+    stop_grace_period: 150s
+    restart: unless-stopped
+    init: true
+    depends_on:
+      mongo-init: {condition: service_completed_successfully}
+    environment:
+      MONGO_URI: mongodb://market:${MONGO_APP_PASSWORD:?required}@mongo:27017/campusmart?replicaSet=campus&authSource=campusmart
+      JWT_SECRET: ${JWT_SECRET:?required}
+      APP_ORIGIN: ${APP_ORIGIN:?required}
+      CORS_ORIGINS: ${APP_ORIGIN:?required}
+      DISCOVERY_URL: http://ai:8000
+      DISCOVERY_TOKEN: ${DISCOVERY_TOKEN:?required}
+      VISUAL_SEARCH: "true"
+      MAIL_MODE: ${MAIL_MODE:-disabled}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      METRICS_INTERNAL: "true"
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+      TRUST_PROXY: "1"
+    volumes: ["uploads:/app/uploads"]
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://localhost:5000/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 4s
+      retries: 6
+  web:
+    logging: *log-policy
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      api: {condition: service_healthy}
+    ports: ["127.0.0.1:${WEB_PORT:-8186}:8080"]
+    healthcheck:
+      test: ["CMD","wget","-q","-O","/dev/null","http://127.0.0.1:8080/"]
+      interval: 30s
+      timeout: 4s
+      retries: 3
+volumes:
+  database:
+  member-key:
+  uploads:
+  ai-index:

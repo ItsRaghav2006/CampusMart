@@ -1,3 +1,4 @@
+import {PasswordInput} from "../components/Workspace";
 import { useContext, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
@@ -14,7 +15,8 @@ export default function AccountLink({ mode }) {
   const [busy, setBusy] = useState(false);
   const verify = mode === "verify-email";
   const reset = mode === "reset-password";
-  const label = verify ? (token ? "Verify campus email" : "Request verification email") : reset ? "Set a new password" : "Request password reset";
+  const Field = reset ? PasswordInput : "input";
+  const label = verify ? (token ? "Verify email" : "Request verification email") : reset ? "Set a new password" : "Request password reset";
 
   async function submit(event) {
     event.preventDefault();
@@ -50,13 +52,13 @@ export default function AccountLink({ mode }) {
   }
 
   return (
-    <div className="glass-panel mt-8">
-      <h2>{label}</h2>
+    <main className="auth-surface">
+      <h1>{label}</h1>
       {reset && !token ? <p><Link to="/request-password-reset">Request a new reset link</Link></p> : (
         <form onSubmit={submit}>
           {!(verify && token) && (
             <label>{reset ? "New password" : "Email"}
-              <input type={reset ? "password" : "email"} required minLength={reset ? 10 : undefined}
+              <Field aria-label={reset?"New password":"Email"} type={reset ? undefined : "email"} required minLength={reset ? 10 : undefined}
                 autoComplete={reset ? "new-password" : "email"} value={value}
                 onChange={event => setValue(event.target.value)} />
             </label>
@@ -65,7 +67,7 @@ export default function AccountLink({ mode }) {
         </form>
       )}
       {feedback && <p role="status">{feedback}</p>}
-      <Link to="/login">Back to sign in</Link>
-    </div>
+      <Link className="auth-back" to="/login">Back to sign in</Link>
+    </main>
   );
 }

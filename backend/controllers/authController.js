@@ -6,15 +6,12 @@ const { withImage, removeManaged } = require("../services/images");
 const identity = require("../services/identity");
 
 exports.registerUser = async (req, res) => {
-  const { name, email, password } = req.body;
+  const { name, email, password, campus } = req.body;
   const { config } = req.app.locals;
-  if (!identity.isCampusEmail(email, config)) {
-    throw new ApiError(400, "CAMPUS_DOMAIN_REQUIRED", "Use an email from an approved campus domain");
-  }
   if (await User.exists({ email }).collation({ locale: "en", strength: 2 })) {
     throw new ApiError(409, "CONFLICT", "Registration could not be completed. Try signing in or resetting your password.");
   }
-  const user = await User.create({ name, email, password: await identity.hashPassword(password) });
+  const user = await User.create({ name, email, campus, password: await identity.hashPassword(password) });
   await identity.sendIdentityLink(user, "verification", req);
   res.status(201).json({ message: "Account created. Check your email for a verification link.", user: identity.publicUser(user, config) });
 };
@@ -30,6 +27,16 @@ exports.loginUser = async (req, res) => {
 };
 
 exports.getUserProfile = (req, res) => res.json(identity.publicUser(req.user, req.app.locals.config));
+
+exports.removeProfileImage = async (req, res) => {
+  const previous = req.user.profile_image;
+  if (previous) {
+    const result = await User.updateOne({_id:req.user._id, profile_image:previous}, {$set:{profile_image:""}});
+    if (!result.matchedCount) throw new ApiError(409,"PROFILE_CHANGED","Refresh your profile and try again.");
+    await removeManaged(req,previous);
+  }
+  res.sendStatus(204);
+};
 
 exports.updateUserProfile = async (req, res) => {
   const { name, phone, password, currentPassword } = req.body;
@@ -59,8 +66,7 @@ exports.updateUserProfile = async (req, res) => {
 function requestLink(purpose) {
   return async (req, res) => {
     const user = await identity.findByEmail(req.body.email);
-    const eligible = purpose === "reset" || (user && identity.isCampusEmail(user.email, req.app.locals.config));
-    if (user && eligible) await identity.sendIdentityLink(user, purpose, req);
+    if (user && (purpose === "reset" || !user.emailVerifiedAt)) await identity.sendIdentityLink(user, purpose, req);
     res.status(202).json({ message: "If the account is eligible, a link will be sent." });
   };
 }
@@ -104,7 +110,7 @@ exports.makeAdmin = async (req, res) => {
   const user = await User.findById(req.params.id);
   if (!user) throw new ApiError(404, "NOT_FOUND", "User not found");
   if (!identity.isVerified(user, req.app.locals.config)) {
-    throw new ApiError(409, "EMAIL_UNVERIFIED", "The user must verify their campus email first");
+    throw new ApiError(409, "EMAIL_UNVERIFIED", "The user must verify their email first");
   }
   await User.updateOne({ _id: user._id }, { $set: { role: "admin" } }, { runValidators: true });
   res.json({ message: "User promoted to admin" });

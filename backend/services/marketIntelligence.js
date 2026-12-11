@@ -97,6 +97,12 @@ function matchCategory(text, categories) {
       );
     });
 }
+const academicSubjects = [
+  /\b(?:OS|operating systems?)\b/i,
+  /\b(?:DBMS|database management systems?)\b/i,
+  /\b(?:CN|computer networks?|computer networking)\b/i,
+  /\b(?:DSA|data structures?(?: and algorithms?)?)\b/i
+];
 function constraints(message, prior, categories) {
   const budget =
     /\b(?:under|below|within|up to|max(?:imum)?|budget(?: of)?)\s*(?:₹|rs\.?|inr)?\s*([\d,]+(?:\.\d{1,2})?)/i.exec(
@@ -112,7 +118,8 @@ function constraints(message, prior, categories) {
         ),
       )
     : prior.max;
-  const category = matchCategory(message, categories);
+  const matched = matchCategory(message, categories);
+  const category = /^(?:books?|textbooks?)$/i.test(matched?.name || "") && academicSubjects.some(pattern=>pattern.test(message)) ? undefined : matched;
   const condition =
     /\b(new|used)\b/i.exec(message)?.[1]?.toLowerCase() || prior.condition;
   const cleaned = message
@@ -141,8 +148,17 @@ async function runTool(action, ctx, config, user) {
     ...(args.condition && { product_condition: args.condition }),
     ...(args.max !== undefined && { price: { $lte: args.max } }),
   };
-  const search = async () =>
-    (
+  const search = async () => {
+    const subject = academicSubjects.find(pattern => pattern.test(args.q));
+    if (subject) {
+      const filters = {...eligible, $or: [{product_name: subject}, {description: subject}]};
+      if (/\b(?:textbooks?|books?)\b/i.test(args.q)) {
+        const categories = await Category.find({name:/book/i}).distinct("_id");
+        filters.$and = [{$or: [{category: {$in:categories}}, {product_name:/\b(?:textbooks?|books?)\b/i}]}];
+      }
+      return Product.find(filters).select(cards + " image").sort(args.sort === "low" ? {price:1} : {_id:-1}).limit(8).lean();
+    }
+    const candidates = (
       await searchProducts(config, {
         q: args.q,
         category: args.category,
@@ -151,6 +167,18 @@ async function runTool(action, ctx, config, user) {
         sort: args.sort,
       })
     ).items;
+    const keywords = (args.q.toLowerCase().match(/[a-z0-9]+/g) || [])
+      .filter(word=>!["any","related","to","some","for","looking","want","need","i","please"].includes(word))
+      .map(word=>word.replace(/s$/,""));
+    if (!keywords.length) return candidates;
+    const evidence = await Product.find({...eligible,_id:{$in:candidates.map(p=>p._id)}})
+      .select("product_name description category").populate("category","name").lean();
+    const matches = new Set(evidence.filter(p=>{
+      const words = new Set(([p.product_name,p.description,p.category?.name].join(" ").toLowerCase().match(/[a-z0-9]+/g)||[]).map(word=>word.replace(/s$/,"")));
+      return keywords.every(word=>words.has(word));
+    }).map(p=>String(p._id)));
+    return candidates.filter(p=>matches.has(String(p._id)));
+  };
   const selected = async () => {
     const live = await Product.find({ ...eligible, _id: { $in: args.ids } })
       .select(cards)

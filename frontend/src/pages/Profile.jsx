@@ -1,3 +1,4 @@
+import {PageHeading,PasswordInput} from "../components/Workspace";
 import Reputation from "../components/Reputation";
 import { useCallback, useContext, useState } from "react";
 import { useRequestEffect } from "../api/useRequestEffect";
@@ -22,11 +23,13 @@ function Profile() {
     profile_image: null
   });
 
+  const [original, setOriginal] = useState({});
   const [previewImage, setPreviewImage] = useState(null);
 
   const fetchProfile = useCallback(async (signal) => {
     try {
       const res = await api.get("/auth/profile", { signal });
+      setOriginal(res.data);
       setEmailVerified(res.data.emailVerified);
 
       setFormData({
@@ -74,16 +77,13 @@ function Profile() {
     e.preventDefault();
     try {
       const data = new FormData();
-      data.append("name", formData.name);
-      data.append("phone", formData.phone);
-      
-      if (formData.password) {
+      if (e.currentTarget.id === "password-form") {
         data.append("password", formData.password);
         data.append("currentPassword", formData.currentPassword);
-      }
-
-      if (formData.profile_image instanceof File) {
-        data.append("profile_image", formData.profile_image);
+      } else {
+        if (formData.name !== original.name) data.append("name", formData.name);
+        if (formData.phone !== (original.phone || "")) data.append("phone", formData.phone);
+        if (formData.profile_image instanceof File) data.append("profile_image", formData.profile_image);
       }
 
       const res = await api.put("/auth/profile", data);
@@ -116,59 +116,27 @@ function Profile() {
   if (loading) return <p role="status">Loading profile…</p>;
   if (loadFailed) return <p role="alert">Could not load your profile. Refresh to try again.</p>;
 
-  const currentDisplayImage = previewImage || 
-    (formData.profile_image && typeof formData.profile_image === "string" 
+  const currentDisplayImage = previewImage ||
+    (formData.profile_image && typeof formData.profile_image === "string"
       ? assetUrl(formData.profile_image)
       : null);
 
   return (
-    <div className="container mt-8 flex justify-center">
-      <div className="glass-panel w-full" style={{ maxWidth: "500px" }}>
-        <h2 className="text-center mb-6">My Profile</h2>
-        {user.emailVerified && <Reputation subject={user._id} />}
-        <p role="status">{emailVerified ? "Campus email verified" : "Campus email verification required to buy, list or moderate."}</p>
-        {!emailVerified && <button type="button" className="btn btn-secondary" onClick={resend} disabled={sending}>Resend verification email</button>}
-
-        <div className="flex flex-col items-center mb-8">
-          <div 
-            style={{
-              width: "120px",
-              height: "120px",
-              borderRadius: "50%",
-              overflow: "hidden",
-              border: "4px solid var(--primary)",
-              marginBottom: "1rem",
-              background: "var(--bg-dark)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              fontSize: "3rem",
-              boxShadow: "var(--shadow-card)"
-            }}
-          >
-            {currentDisplayImage ? (
-              <img
-                src={currentDisplayImage}
-                alt="Profile"
-                style={{ width: "100%", height: "100%", objectFit: "cover" }}
-              />
-            ) : (
-              "👤"
-            )}
-          </div>
-          <div style={{ fontSize: "24px", fontWeight: "bold", color: "var(--text-main)", marginBottom: "4px" }}>
-            {formData.name || "User Name"}
-          </div>
-          <div style={{ fontSize: "16px", color: "var(--text-muted)" }}>
-            {formData.email || "user@example.com"}
-          </div>
+    <main className="workspace-page profile-workspace">
+      <PageHeading title="Profile"/>
+      <section className="profile-layout">
+        <div className="profile-identity">
+          <div className="profile-avatar">{currentDisplayImage ? <img src={currentDisplayImage} alt=""/> : formData.name?.[0]?.toUpperCase()}</div>
+          <strong>{original.name}</strong><p>{original.email}</p>
+          <p role="status" className="state-pill">{emailVerified ? "Email verified" : "Email verification required"}</p>
+          {!emailVerified && <button type="button" className="utility-button" onClick={resend} disabled={sending}>Resend verification email</button>}
+          {user.emailVerified && <Reputation subject={user._id}/>}
         </div>
-
-        <form onSubmit={handleSubmit}>
+        <form className="workspace-surface" onSubmit={handleSubmit}><h2>Account details</h2>
           <div className="form-group">
-            <label>Profile Picture</label>
+            <label htmlFor="profile-image">Profile Picture</label>
             <input
-              type="file"
+              id="profile-image" type="file"
               accept="image/jpeg,image/png,image/webp"
               onChange={handleImageChange}
               style={{ background: 'transparent', padding: '0.5rem 0' }}
@@ -176,9 +144,9 @@ function Profile() {
           </div>
 
           <div className="form-group">
-            <label>Full Name</label>
+            <label htmlFor="Profile-name">Full Name</label>
             <input
-              type="text"
+              autoComplete="name" id="Profile-name" type="text"
               name="name"
               value={formData.name}
               onChange={handleChange}
@@ -188,9 +156,9 @@ function Profile() {
 
 
           <div className="form-group">
-            <label>Phone Number</label>
+            <label htmlFor="Profile-phone">Phone Number</label>
             <input
-              type="text"
+              id="Profile-phone" type="tel" autoComplete="tel" maxLength={25} pattern="[+0-9 \(\)\-]*" title="Use digits, spaces, parentheses, + or -"
               name="phone"
               value={formData.phone}
               onChange={handleChange}
@@ -198,27 +166,35 @@ function Profile() {
             />
           </div>
 
+          {original.profile_image && <button type="button" className="btn btn-secondary" onClick={async ()=>{
+            try {await api.delete("/auth/profile/image");updateUser({...user,profile_image:""});setPreviewImage(null);await fetchProfile();toast.success("Profile picture removed.");}
+            catch {toast.error("Could not remove profile picture.");}
+          }}>Remove profile picture</button>}
+          <button className="btn">Update Profile</button>
+        </form>
+        </section>
+        <form className="workspace-surface profile-password" id="password-form" onSubmit={handleSubmit}>
+          <h2>Change password</h2>
           <div className="form-group">
-            <label>Current Password (required to change password)</label>
-            <input type="password" name="currentPassword" value={formData.currentPassword} onChange={handleChange} required={Boolean(formData.password)} />
+            <label htmlFor="Profile-currentPassword">Current Password (required to change password)</label>
+            <PasswordInput id="Profile-currentPassword" autoComplete="current-password" name="currentPassword" value={formData.currentPassword} onChange={handleChange} required />
           </div>
           <div className="form-group mb-6">
-            <label>New Password (Optional)</label>
-            <input
-              type="password"
+            <label htmlFor="Profile-password">New Password</label>
+            <PasswordInput
+              id="Profile-password"
               name="password"
-              placeholder="Leave blank to keep current password"
+              autoComplete="new-password" minLength={10} required
               value={formData.password}
               onChange={handleChange}
             />
           </div>
 
           <button type="submit" className="w-full btn" style={{ padding: '0.8rem' }}>
-            Update Profile
+            Change password
           </button>
         </form>
-      </div>
-    </div>
+      </main>
   );
 }
 

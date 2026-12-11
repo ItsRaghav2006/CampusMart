@@ -17,6 +17,7 @@ const productSchema = new mongoose.Schema(
       min: 0.01,
       max: 10000000
     },
+    lastApprovedPrice: { type:Number, select:false },
     description: {
       type: String
     },

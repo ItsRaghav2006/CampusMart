@@ -1,7 +1,11 @@
-import { useContext, useState } from "react";
-import { Link } from "react-router-dom";
+import {formatPrice} from "../formatPrice";
+import { useContext, useEffect, useState } from "react";
+import { Link,Navigate,useLocation } from "react-router-dom";
 import { AuthContext } from "../context/auth";
+import {PageHeading} from "../components/Workspace";
 import api from "../api/axios";
+import {useQuery} from "../api/useQuery";
+import {Icon, ProductGrid} from "../components/Marketplace";
 
 function useAction() {
   const [busy, setBusy] = useState(false),
@@ -46,86 +50,80 @@ function Shopping() {
       const id = new URLSearchParams(window.location.search).get("listing");
       return { ids: id && /^[a-f0-9]{24}$/i.test(id) ? [id] : [] };
     });
-  function submit(e) {
-    e.preventDefault();
+  function ask(question,context=ctx) {
+    if (!question.trim()) return;
     run(async () => {
-      const { data } = await api.post("/intelligence/assistant", {
-        message,
-        context: ctx,
-      });
-      setTurns((prev) => [...prev.slice(-15), { ...data, question: message }]);
+      const {data} = await api.post("/intelligence/assistant",{message:question,context});
+      setTurns(prev=>[...prev.slice(-15),{...data,question}]);
       setCtx(data.context);
+      setSelected([]);
       setMessage("");
     });
   }
-  return (
-    <section>
-      <h2>Shopping assistant</h2>
-      {turns.map((t, i) => (
-        <article className="glass-panel" key={i}>
-          <strong>{t.question}</strong>
-          <p>
-            {t.message} · {t.mode}
-          </p>
-          {t.context?.max !== undefined && (
-            <p>Per-item price limit · ₹{t.context.max}</p>
-          )}
-          <Cards
-            items={t.items}
-            selected={ctx.ids}
-            select={
-              i === turns.length - 1
-                ? (id) =>
-                    setCtx((c) => ({
-                      ...c,
-                      ids: c.ids.includes(id)
-                        ? c.ids.filter((x) => x !== id)
-                        : [...c.ids, id],
-                    }))
-                : null
-            }
-          />
-        </article>
-      ))}
-      <form onSubmit={submit}>
-        <label>
-          Ask about listings
-          <input
-            required
-            maxLength={400}
-            value={message}
-            onChange={(e) => setMessage(e.target.value)}
-            placeholder="Find a calculator under ₹1,000"
-          />
-        </label>
-        <button disabled={busy}>{busy ? "Searching…" : "Ask"}</button>
+  const suggestions = ["Find a calculator under ₹1,000","Find an operating systems textbook","Recommend products based on my recent interests"];
+  const [selected,setSelected] = useState([]);
+  const {data:recommended} = useQuery("/discovery/recommend",{surface:"personal"});
+  const last = turns.at(-1);
+  return <div className="shopping-split assistant-split">
+    <section className="shopping-panel conversation-panel">
+      <header className="shopping-panel-head">
+        <span className="shopping-marker"><Icon name="spark"/></span>
+        <div><h2>Conversation</h2></div>
+        <button className="shopping-outline" type="button" disabled={busy} onClick={()=>{setTurns([]);setCtx({ids:[]});setMessage("");setSelected([]);}}>New chat</button>
+      </header>
+      <div className="assistant-transcript" role="log" aria-label="Shopping conversation">
+        {!turns.length && <div className="assistant-welcome"><span className="shopping-marker"><Icon name="spark"/></span><div><h3>What are you shopping for?</h3><p>Start with an item, subject or budget.</p><div className="shopping-prompts">{suggestions.map(prompt=><button type="button" className="shopping-outline" disabled={busy} key={prompt} onClick={()=>ask(prompt)}>{prompt}</button>)}</div></div></div>}
+        {turns.map((turn,index)=><article className="assistant-exchange" key={index}>
+          <p className="assistant-question">{turn.question}</p>
+          <div className="assistant-answer">
+            <p>{turn.message}</p>
+            {turn.context?.max!==undefined && <small>Per-item price limit · ₹{turn.context.max}</small>}
+            {!!turn.items.length && <ProductGrid items={turn.items} wishes choice={turn===last ? {selected,onSelect:id=>setSelected(prev=>prev.includes(id)?prev.filter(value=>value!==id):[...prev,id])} : undefined}/>}
+          </div>
+        </article>)}
+        {busy && <p role="status">Searching the marketplace…</p>}
+      </div>
+      {last?.items.length>1 && <button type="button" className="shopping-outline assistant-compare" disabled={busy} onClick={()=>ask("Compare these",selected.length?{...ctx,ids:selected}:ctx)}>Compare {selected.length?"selected":"these"}</button>}
+      {error && <p role="alert" className="assistant-error">{error}</p>}
+      <form className="assistant-composer" onSubmit={e=>{e.preventDefault();ask(message);}}>
+        <input aria-label="Ask about listings" required maxLength={400} value={message} onChange={e=>setMessage(e.target.value)} placeholder="Ask about a listing, price or comparison…"/>
+        <button className="shopping-primary" disabled={busy}>Ask <span aria-hidden="true">↗</span></button>
       </form>
-      {turns.length > 0 && (
-        <button
-          disabled={busy}
-          onClick={() => {
-            setTurns([]);
-            setCtx({ ids: [] });
-          }}
-        >
-          Reset conversation and filters
-        </button>
-      )}
-      {error && <p role="alert">{error}</p>}
     </section>
-  );
+    <aside className="shopping-panel assistant-recs">
+      <header className="shopping-panel-head"><span className="shopping-marker yellow"><Icon name="tag"/></span><div><h2>Recommended for you</h2><p>Available finds from the marketplace</p></div></header>
+      {recommended?.items.length ? <ProductGrid items={recommended.items.slice(0,3)} wishes/> : <p className="shopping-empty">Recommendations appear here as you explore.</p>}
+    </aside>
+  </div>;
 }
 function Visual() {
   const { busy, run, error } = useAction(),
     [items, setItems] = useState(null),
-    [cats, setCats] = useState([]);
+    [file,setFile]=useState(null), [sort,setSort]=useState("relevance");
+  const cats = useQuery("/categories").data || [];
+  const results = items && (sort==="relevance" ? items : [...items].sort((a,b)=>(a.price-b.price)*(sort==="low"?1:-1)));
+  const [preview,setPreview]=useState(""), [fileError,setFileError]=useState("");
+  function selectFile(next) {
+    const invalid = next && (!["image/png","image/jpeg","image/webp"].includes(next.type) || next.size > 3*1024*1024);
+    setFileError(invalid ? "Choose a JPEG, PNG or WebP under 3 MiB." : "");
+    setPreview(""); setItems(null); setFile(invalid ? null : next);
+  }
+  useEffect(()=>{
+    if(!file)return;
+    const url=URL.createObjectURL(file);
+    const timer=setTimeout(()=>setPreview(url),0);
+    return ()=>{clearTimeout(timer);URL.revokeObjectURL(url);};
+  },[file]);
   return (
-    <section>
-      <h2>Search by image</h2>
+    <div id="visual" className="shopping-split visual-split">
+      <section className="shopping-panel visual-options">
+      <header className="shopping-panel-head"><span className="shopping-marker"><Icon name="sliders"/></span><h2>Search options</h2></header>
       <form
         onSubmit={(e) => {
           e.preventDefault();
           const data = new FormData(e.currentTarget);
+          if (!file) {setFileError("Choose an image first."); return;}
+          data.set("image",file);
           for (const key of ["category", "max"])
             if (!data.get(key)) data.delete(key);
           run(async () =>
@@ -133,22 +131,22 @@ function Visual() {
           );
         }}
       >
-        <input
+        <div className="visual-upload"><strong>{file?"Uploaded image":"Upload a product image"}</strong>
+        {preview&&<div className="visual-file"><img src={preview} alt="Your query image"/><div><strong>{file.name}</strong><small>{Math.ceil(file.size/1024)} KB</small></div><button className="shopping-outline" type="button" onClick={()=>selectFile(null)} aria-label="Remove image">×</button></div>}
+        <label className="photo-drop" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();selectFile(e.dataTransfer.files[0]);}}>
+          {file?"Replace photo":"Drop a photo or choose a file"}
+        <input key={file?.name || "empty"}
           aria-label="Query image"
           name="image"
           type="file"
           accept="image/jpeg,image/png,image/webp"
-          required
-        />
+          onChange={e=>selectFile(e.target.files[0]||null)}
+        /></label></div>
+        {fileError && <p role="alert">{fileError}</p>}
+        <h3>Filters</h3>
         <label>
           Category
-          <select
-            name="category"
-            onFocus={() => {
-              if (!cats.length)
-                run(async () => setCats((await api.get("/categories")).data));
-            }}
-          >
+          <select name="category">
             <option value="">All</option>
             {cats.map((c) => (
               <option key={c._id} value={c._id}>
@@ -161,21 +159,22 @@ function Visual() {
           Maximum price (₹)
           <input type="number" min="0" name="max" />
         </label>
-        <button disabled={busy}>
+        <button className="shopping-yellow" disabled={busy}>
           {busy ? "Working…" : "Find similar images"}
         </button>
       </form>
-      {items &&
-        (items.length ? (
-          <Cards items={items} />
-        ) : (
-          <p>No eligible indexed images.</p>
-        ))}
       {error && <p role="alert">{error}</p>}
-    </section>
+      </section>
+      <section className="shopping-panel visual-results">
+        <header className="shopping-panel-head"><span className="shopping-marker"><Icon name="camera"/></span><div><h2>Search results</h2><p role="status">{results ? results.length+" matching "+(results.length===1?"listing":"listings") : "Results appear after an image search"}</p></div>
+          <label className="shopping-sort">Sort by <select value={sort} onChange={e=>setSort(e.target.value)}><option value="relevance">Relevance</option><option value="low">Price low to high</option><option value="high">Price high to low</option></select></label>
+        </header>
+        {results?.length ? <ProductGrid items={results} wishes/> : <div className="visual-empty"><Icon name="camera"/><p>{results ? "No close image matches. Try another photo or broaden the filters." : "Choose a clear image of the item you want to find."}</p></div>}
+      </section>
+    </div>
   );
 }
-export function ListingHelp({ form, setForm, categories }) {
+export function ListingHelp({ form, setForm, categories, listingId }) {
   const { busy, run, error } = useAction(),
     [draft, setDraft] = useState(null),
     [price, setPrice] = useState(null);
@@ -244,6 +243,7 @@ export function ListingHelp({ form, setForm, categories }) {
                   title: input.title,
                   category: input.category,
                   condition: input.condition,
+                  exclude: listingId,
                 })
               ).data,
             ),
@@ -273,9 +273,8 @@ export function ListingHelp({ form, setForm, categories }) {
   );
 }
 function Analytics() {
-  const { busy, run, error } = useAction(),
-    [data, setData] = useState(null),
-    [days, setDays] = useState(30);
+  const [days, setDays] = useState(30), [revision, setRevision] = useState(0);
+  const {data,error} = useQuery("/intelligence/analytics",{days},0,revision);
   const measures = [
     "views",
     "wishes",
@@ -287,7 +286,7 @@ function Analytics() {
   ];
   function table(rows, key) {
     return (
-      <div style={{ overflowX: "auto" }}>
+      <div tabIndex={0} role="region" aria-label={(key==="day"?"Daily activity":"Listing performance")+" table"} style={{ overflowX: "auto" }}>
         <table>
           <thead>
             <tr>
@@ -313,8 +312,8 @@ function Analytics() {
   }
   return (
     <section>
-      <h2>My seller analytics</h2>
-      <label>
+
+      <div className="workspace-toolbar"><label>
         Period
         <select value={days} onChange={(e) => setDays(Number(e.target.value))}>
           {[7, 30, 90].map((n) => (
@@ -325,24 +324,19 @@ function Analytics() {
         </select>
       </label>
       <button
-        disabled={busy}
-        onClick={() =>
-          run(async () =>
-            setData(
-              (await api.get("/intelligence/analytics", { params: { days } }))
-                .data,
-            ),
-          )
-        }
+        onClick={()=>setRevision(n=>n+1)}
       >
         Load analytics
-      </button>
+      </button></div>
       {data && (
         <>
           <p>
             {data.active} active listings now · {data.start.slice(0, 10)}{" "}
             through {data.end.slice(0, 10)} UTC
           </p>
+          <dl className="analytics-metrics">
+            {[["Active listings",data.active],["Views",data.views],["Offers",data.offers],["Completed orders",data.completed],["Completed value",formatPrice(data.valueMinor/100)]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+          </dl>
           {table([{ ...data, title: "All listings" }], "title")}
           <h3>Listing engagement</h3>
           {data.listings.length ? (
@@ -351,6 +345,10 @@ function Analytics() {
             <p>No listings.</p>
           )}
           <h3>Daily activity</h3>
+          {data.trends.length>0&&<figure className="engagement-chart" aria-label="Views by day">
+            <figcaption>Views by day</figcaption>
+            <div>{data.trends.slice(-21).map(row=><span key={row.day} title={row.day+" · "+row.views+" views"} style={{height:Math.max(2,100*row.views/Math.max(1,...data.trends.map(day=>day.views)))+"%"}}/>)}</div>
+          </figure>}
           {data.trends.length ? (
             table(data.trends, "day")
           ) : (
@@ -362,7 +360,7 @@ function Analytics() {
           </p>
         </>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">Could not load analytics.</p>}
     </section>
   );
 }
@@ -382,7 +380,8 @@ function Trust() {
   }
   return (
     <section>
-      <h2>Listing review queue</h2>
+
+      <p>Review signals alongside the listing and its evidence before taking action.</p>
       <button
         disabled={busy}
         onClick={() =>
@@ -469,11 +468,16 @@ function Trust() {
 }
 export default function Intelligence() {
   const { user } = useContext(AuthContext);
-  return (
-    <main className="container" key={user._id}>
-      <Shopping />
-      <Visual />
-      {user.role === "admin" ? <Trust /> : <Analytics />}
-    </main>
-  );
+  const {hash,pathname}=useLocation();
+  if (pathname==="/admin/trust") return <main className="workspace-page workspace"><h1>Trust review</h1><Trust/></main>;
+  if (pathname==="/seller/analytics") return <main className="workspace-page workspace"><h1>Seller analytics</h1><Analytics/></main>;
+  if (hash==="#trust") return <Navigate replace to="/admin/trust"/>;
+  if (hash==="#analytics") return <Navigate replace to="/seller/analytics"/>;
+  const visual = hash==="#visual";
+  return <main className={"shopping-shell "+(visual?"visual-workspace":"assistant-workspace")} key={user._id}>
+    <PageHeading title={visual?"Visual search":"Shopping assistant"}>
+      <Link className="utility-button" to={visual?"/intelligence":"/intelligence#visual"}><Icon name={visual?"spark":"camera"}/>{visual?"Shopping assistant":"Visual search"}</Link>
+    </PageHeading>
+    {visual ? <Visual/> : <Shopping/>}
+  </main>;
 }

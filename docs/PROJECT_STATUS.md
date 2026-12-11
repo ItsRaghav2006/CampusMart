@@ -1,6 +1,58 @@
 # Project Status
 
-Last updated: 1 December 2026 (IST)
+Last updated 12 December 2026 (IST)
+
+## Final release preparation
+
+- [x] Confirm source and isolated demo health.
+- [x] Run 46 Node and seven Python tests, local lint/build and dependency audits.
+- [x] Capture nine portfolio views and prepare README, diagrams, demo, interview guide and proposed publication commands.
+- [x] Restore Docker scanning, pin validated MongoDB and monitoring updates, and verify the rebuilt core stack on a synthetic restore. The final image set has one scanner-critical occurrence in MongoDB?s bundled Go helper.
+- [x] Apply the approved MIT license, replace the unverified review imagery, and refresh the three affected portfolio screenshots.
+- [ ] Approve GitHub publication and run hosted CI on the proposed release branch. Public deployment remains gated.
+
+The owner approval checkpoint and evidence are in [Final release report](FINAL_RELEASE_REPORT.md). No Git publication operations were performed.
+
+## Phase 6.2B final application-wide UI audit
+
+- [x] Recovered the existing isolated review, inventoried routes and captured desktop/light and mobile/dark baselines with buyer, seller and admin sessions.
+- [x] Consolidate shared navigation, semantic tokens, shopping, messaging and order layouts.
+- [x] Refine seller, account, authentication and admin workspaces.
+- [x] Inspect the final renders and resolve the discovered table layout, accessibility and regression issues.
+
+Baseline artifacts are in `.phase6-2b-review/final-audit/before`. Final evidence covers 39 states, 780 layout checks, 78 axe checks, 46 passing Node tests and seven passing Python tests. Review remains on port 5197 pending owner approval. [Final UI audit](PHASE_6_2B_FINAL_UI_AUDIT.md)
+
+## Phase 6.2B.1 shopping redesign
+
+The assistant, image search, discovery and product details now have reference-driven React layouts. The assistant uses a navigation rail, conversation panel and live recommendations. Visual search and discovery use left-side filters and dense results panels. Product details uses a square gallery, purchase actions, seller/pickup sidebar and information tabs. Shared navigation now highlights the current destination and puts the unread count on the bell. The approved homepage composition is preserved.
+
+The isolated review remains at http://localhost:5197/login. Phase 6.2B.1 changes are frontend-only. The full regression run passed 46 Node tests including the browser workflow and real CPU AI paths. Frontend lint, production build and Git whitespace checks passed.
+
+Edge captured 16 states at 1672 by 941 for assistant, 1536 by 1024 for the other three desktop views, and 390 by 844 for mobile. Light and dark modes had no horizontal overflow. The ignored .phase6-2b-review/shopping directory contains the final PNGs, four side-by-side reference comparisons and mobile contact sheet. Review corrected the duplicate navigation highlight, filter density, contrast on the lavender assistant banner and the desktop composer position.
+
+Remaining visual differences reflect real listing data and existing capabilities. The live site uses its campus illustration and catalogue photos in the editorial areas. Results can have fewer cards or use photo placeholders. The available condition and pickup details come from the catalogue. The reference's illustrative match modes, campus counts and pickup hours are omitted. Visual acceptance remains with the user.
+
+## Phase 6.2 local product refinement
+
+The isolated product review runs on port 5197 with a separate database, mock payments and captured mail. Findings, product changes and verification are recorded in [Phase 6.2 product refinement](PHASE_6_2_PRODUCT_REFINEMENT.md). Phase 6 and 6.2 remain uncommitted. The full local run passed 46 Node.js and seven Python tests. Edge captured 34 page states with no findings in the selected axe rules, and the six-width light/dark overflow sweep passed. The existing infrastructure advisories still block public deployment.
+
+## Phase 6 local acceptance
+
+The authorized Phase 5 checkpoint on develop is d3379f12030ac1875d487dd4b76250f8c6e9647a. Phase 6 remains unstaged. The user-supplied reference PNG remains local pending redistribution rights.
+
+All 46 Node tests and seven Python tests passed. The expanded browser workflow now verifies registration, separate buyer/seller sessions, moderation-role restrictions, listing creation, offers, cash and signed mock checkout, delivery selection, handover, review, real visual search, notification links, persisted preferences and accessibility. Lint, type checks, builds, workflow validation and dependency audits passed. Windows recovery testing exposed a SQLite connection leak after a damaged index failed to open. The fix allows an operator to quarantine the file and rebuild from Mongo.
+
+Production-style verification runs on 8186 under campusmart-p6-check. Authenticated Mongo, API, Nginx and AI passed health checks. Prometheus and Grafana exposed loopback-only data and the eight-panel dashboard. A database interruption returned liveness 200/readiness 503 and recovered. AI downtime produced catalogue fallback. The isolated backup restored successfully on 8187 with its category, pending job and upload intact. The native populated review at localhost:5196 was restarted using a cold copy after the host stopped its preview processes. The original Phase 5 files were preserved.
+
+The final handoff verified all six image scans and SBOMs against the running images. The web image had zero reported findings. Fourteen critical findings remain across MongoDB and the monitoring images. A second isolated restore served a 24-by-24 WebP byte-for-byte and recovered the pending email job. A worker process exited after claiming mail, and its replacement recovered the job after lease expiry. Two focused Node reruns passed, covering this worker interruption and notification-page accessibility. The native API and AI were restarted with redirected logs and capture-only mail delivery for the demo.
+
+The detailed implementation, release gates, performance results and operations commands are in [Phase 6 production engineering](PHASE_6_PRODUCTION_ENGINEERING.md). Final security evidence lives in ignored .phase6-scans. Private environment files, captured mail, model caches, backups and SBOMs stay outside Git. The accountable next step before a public release is review of the residual image advisories, hosted CI and institutional TLS, mail and provider configuration. No live email, money movement, public release, Phase 6 commit or push took place.
+
+## Phase 5 UI and UX
+
+The authorized Phase 4 checkpoint is `d37b22b`. Phase 5 introduces shared brand tokens, a reference-led homepage, responsive catalogue cards and filter dialogs, listing details, a role-aware header, and coordinated commerce, seller, administrator, and account screens. The new MongoDB replica set and AI index used for preview are isolated. Phase 5 is in the working tree. [Design, checks, screenshots and limitations](PHASE_5_UI_UX.md)
+
+Local verification passed 40 Node tests with the browser and real AI flags enabled, and six Python tests. Backend lint, type check and build, frontend lint and build, Ruff and Git whitespace checks passed. Both npm audits reported zero known vulnerabilities. Direct PyPI checks reported no active advisories for the 56 pinned Python releases. Headless Edge verified the homepage at all six requested widths and exercised the light and dark theme, modal keyboard dismissal, and key buyer, seller and administrator workflows. A complete accessibility audit remains release work.
 
 ## Phase 4 implementation checkpoint
 

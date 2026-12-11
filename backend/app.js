@@ -3,7 +3,7 @@ const mongoose = require("mongoose");
 const helmet = require("helmet");
 const cors = require("cors");
 const { rateLimit } = require("express-rate-limit");
-const { randomUUID } = require("node:crypto");
+const telemetry = require("./services/telemetry");
 const { ApiError, errors } = require("./middleware/errors");
 const { createMailer } = require("./services/mail");
 const { serveImage } = require("./services/images");
@@ -14,15 +14,13 @@ function createApp(config, { sendMail = createMailer(config), log = logger, limi
   if (provider && config.NODE_ENV === "production") throw new Error("Injected payment providers require a development or test environment");
   provider ??= require("./services/payments").razorpay(config);
   const app = express();
+  if (config.TRUST_PROXY === "1") app.set("trust proxy", 1);
   app.disable("x-powered-by");
   Object.assign(app.locals, { config, sendMail, log, provider });
-  app.use((req, res, next) => {
-    req.id = randomUUID();
-    res.set("X-Request-Id", req.id);
-    res.on("finish", () => log("info", "request_finished", {
-      requestId: req.id, method: req.method, status: res.statusCode
-    }));
-    next();
+  app.use(telemetry.middleware(log));
+  if (config.METRICS_INTERNAL === "true") app.get("/metrics", async (_req,res) => {
+    const pending = await require("./models/Commerce").Notice.countDocuments({ "email.status":{ $in:["pending","retry","processing"] } }).maxTimeMS(1000);
+    res.type(telemetry.registry.contentType).send(await telemetry.registry.metrics() + "\ncampusmart_email_pending " + pending + "\n");
   });
   app.use(helmet({
     crossOriginResourcePolicy: { policy: "cross-origin" },
@@ -52,8 +50,10 @@ function createApp(config, { sendMail = createMailer(config), log = logger, limi
 
   app.get("/", (req, res) => res.send("CampusMart API"));
   app.get("/health/live", (req, res) => res.json({ status: "ok" }));
-  app.get("/health/ready", (req, res, next) => {
-    if (mongoose.connection.readyState !== 1) return next(new ApiError(503, "DB_UNAVAILABLE", "Database is unavailable"));
+  app.get("/health/ready", async (req, res, next) => {
+    if (app.locals.draining || mongoose.connection.readyState !== 1) return next(new ApiError(503, "DB_UNAVAILABLE", "Database is unavailable"));
+    try { await mongoose.connection.db.command({ping:1},{timeoutMS:1000}); }
+    catch { return next(new ApiError(503,"DB_UNAVAILABLE","Database is unavailable")); }
     res.json({ status: "ready" });
   });
   app.get("/uploads/:filename", serveImage);

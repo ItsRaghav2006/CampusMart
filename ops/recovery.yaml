@@ -1,0 +1,11 @@
+services:
+  recovery:
+    image: mongo:8.0.40@sha256:a41c17abd625b1417858c7c316906cf295f219a8d2fa19340b96be04b3233908
+    environment:
+      MONGO_URI: mongodb://market:${MONGO_APP_PASSWORD:?required}@mongo:27017/campusmart?replicaSet=campus&authSource=campusmart
+      MAIL_MODE: ${MAIL_MODE:-disabled}
+    volumes:
+      - "${BACKUP_DIR:?required}:/backup"
+      - uploads:/uploads
+      - ./ops:/scripts:ro
+    entrypoint: ["/bin/sh"]

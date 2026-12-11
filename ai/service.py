@@ -1,11 +1,16 @@
 import hmac
+import json
 import os
+import re
+import time
+import uuid
 from contextlib import asynccontextmanager
 from threading import RLock
 from typing import Literal
 
 from engine import ROOT, VERSION, Encoder, Index
 from fastapi import Depends, FastAPI, Header, HTTPException
+from inference_timing import durations
 from pydantic import BaseModel, Field
 
 lock = RLock()
@@ -25,11 +30,35 @@ async def lifespan(app):
     app.state.index = Index(
         os.getenv("DISCOVERY_DB", ROOT / ".local/catalog.sqlite"), Encoder()
     )
-    yield
-    app.state.index.db.close()
+    try:
+        yield
+    finally:
+        app.state.close_visual_index()
+        app.state.index.db.close()
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None)
+
+
+@app.middleware("http")
+async def access_log(request, call_next):
+    supplied = request.headers.get("X-Request-Id", "")
+    rid = supplied if re.fullmatch(r"[a-fA-F0-9-]{36}", supplied) else str(uuid.uuid4())
+    started = time.monotonic()
+    samples = []
+    token = durations.set(samples)
+    try:
+        response = await call_next(request)
+    finally:
+        durations.reset(token)
+    if samples:
+        response.headers["Server-Timing"] = f"onnx;dur={sum(samples) * 1000:.3f}"
+    response.headers["X-Request-Id"] = rid
+    print(json.dumps({"service": "ai", "level": "info", "timestamp": time.time(),
+                      "route": getattr(request.scope.get("route"), "path", "unmatched"),
+                      "status": response.status_code, "requestId": rid,
+                      "durationMs": round(1000 * (time.monotonic() - started))}), flush=True)
+    return response
 
 
 def auth(authorization: str = Header(default="")):
@@ -62,6 +91,11 @@ class Query(BaseModel):
 class Preferences(BaseModel):
     signals: dict[str, float] = Field(max_length=100)
     popular: dict[str, float] = Field(max_length=1000)
+
+
+@app.get("/health/live")
+def live():
+    return {"status": "ok"}
 
 
 @app.get("/health", dependencies=[Depends(auth)])

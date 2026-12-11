@@ -37,10 +37,19 @@ exports.getApprovedProducts = async (req, res) => {
 
 exports.updateApprovalStatus = async (req, res) => {
   const { status } = req.body;
-  const product = await Product.findOneAndUpdate(
-    { _id: req.params.id, allocation: null, approval_status: { $in: ["Pending", "Approved", "Rejected"] } },
-    { $set: { approval_status: status } }, { returnDocument: "after", runValidators: true }
-  );
+  const product = await require("../services/commerce").tx(async session => {
+    const listing = await Product.findOne({ _id:req.params.id, allocation:null, approval_status:{ $in:["Pending","Approved","Rejected"] } }).select("+lastApprovedPrice").session(session);
+    if (!listing || listing.approval_status === status) return listing;
+    if (status === "Approved") {
+      const event = listing.lastApprovedPrice > listing.price ? "wishlist_price_drop" : "wishlist_available";
+      await require("../services/notifications").wishlistUpdate(listing._id,event,"approval/" + require("node:crypto").randomUUID(),session);
+      listing.lastApprovedPrice = listing.price;
+    }
+    listing.approval_status = status;
+    await listing.save({ session });
+    await require("../services/notifications").notify(listing.seller, "listing_" + status.toLowerCase(), "moderation/" + require("node:crypto").randomUUID(), session, { product:listing._id });
+    return listing;
+  });
   if (!product) {
     if (await Product.exists({ _id: req.params.id })) throw inUse();
     throw notFound();
@@ -90,7 +99,7 @@ exports.updateProduct = async (req, res) => {
   const updated = await withImage(req, product.image, async image => {
     const record = await Product.findOneAndUpdate(
       { _id: product._id, seller: req.user._id, allocation: null, approval_status: { $ne: "Sold" }, ...(image && { image: product.image || { $in: ["", null] } }) },
-      { $set: { ...req.body, ...(image && { image }), approval_status: "Pending" } },
+      { $set: { ...req.body, ...(product.approval_status === "Approved" && { lastApprovedPrice:product.price }), ...(image && { image }), approval_status: "Pending" } },
       { returnDocument: "after", runValidators: true }
     );
     if (!record) throw new ApiError(409, "LISTING_CHANGED", "Listing changed. Refresh and try again.");

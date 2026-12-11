@@ -1,5 +1,11 @@
 # Local development
 
+For loopback browser writes through the container stack, use a dedicated project, generated private environment and free WEB_PORT. Run `docker compose --env-file .env.local -p campusmart-local -f compose.yaml -f ops/local.yaml up --build -d --wait`. The override enables matching loopback origins and writes mail to a private capture volume. Keep the production project on its configured HTTPS origin. Integration and load tests start their own temporary native replica set.
+
+For the isolated Compose environment, use [Deployment](DEPLOYMENT.md). Native development uses local mail capture. SMTP requires explicit configuration and a single authorized development recipient. [Notifications and email](NOTIFICATIONS_AND_EMAIL.md)
+
+For the Phase 5 UI review, see the [design and browser verification guide](PHASE_5_UI_UX.md). Use a dedicated local database and the test-mode payment adapter when testing checkout. Set `CAMPUSMART_SCREENSHOTS` to an ignored local directory to capture the Edge smoke run.
+
 For Phase 4, open `/intelligence` with a verified account. Seller draft assistance is also available in the listing form. Visual search requires the pinned image model and `VISUAL_SEARCH=true`. The deterministic shopping and listing tools work without LLM credentials. [Visual model setup, provider configuration and Phase 4 verification](PHASE_4_MARKETPLACE_INTELLIGENCE.md)
 
 For the optional Phase 3 service, follow the Windows setup and pinned model acquisition steps, then start Express with the same discovery URL and private token. The new page is `/discover`. Catalogue browsing and commerce work with discovery disabled. The reproducible evaluation, seeded database guard and real-model integration test commands are in the [discovery runbook](PHASE_3_AI_DISCOVERY.md).
@@ -7,11 +13,11 @@ For the optional Phase 3 service, follow the Windows setup and pinned model acqu
 Use Node.js 24, npm, and a local MongoDB Server 8.x installation. Commands below use `npm.cmd` so they work in PowerShell when the `npm.ps1` shim is blocked.
 
 1. Run `npm.cmd ci` in both `backend` and `frontend`.
-2. Copy each package's `.env.example` to `.env`. Generate a backend secret with `node -p "require('node:crypto').randomBytes(32).toString('hex')"` and put it in the private backend file. Set `MONGO_URI` to a local database you intend to use. Set `CAMPUS_EMAIL_DOMAINS` to a comma-separated list of exact domains. The example domain works with the local mailbox.
+2. Copy each package's `.env.example` to `.env`. Generate a backend secret with `node -p "require('node:crypto').randomBytes(32).toString('hex')"` and put it in the private backend file. Set `MONGO_URI` to a local database you intend to use.
 3. Start MongoDB locally. In `backend`, run `npm.cmd run dev`. The default API is `http://127.0.0.1:5000`. Use `npm.cmd run db:seed` for optional demo categories in a local `campusmart_*` development database, or add categories through an administrator account.
 4. In `frontend`, run `npm.cmd run dev` and open `http://localhost:5173`. If you change the browser origin, update `APP_ORIGIN` and `CORS_ORIGINS` in the backend environment.
 
-Register using an allowed domain. With `MAIL_MODE=local`, identity links are written to private JSON files under `backend/.mail/`. Open the link from the newest matching message and confirm. Keep the mailbox private and clear old messages periodically. The API serves only validated image names from the configured upload directory. Production requires HTTPS origins and SMTP with TLS. Set `SMTP_HOST`, `SMTP_PORT`, `MAIL_FROM` and, if required, `SMTP_USER` and `SMTP_PASSWORD`.
+Register with a synthetic personal address. With `MAIL_MODE=local`, identity links are written to private JSON files under `backend/.mail/`. Open the link from the newest matching message and confirm. Keep the mailbox private and clear old messages periodically. The API serves only validated image names from the configured upload directory. Production requires HTTPS origins and SMTP with TLS. Set `SMTP_HOST`, `SMTP_PORT`, `MAIL_FROM` and, if required, `SMTP_USER` and `SMTP_PASSWORD`.
 
 ### Checks
 
@@ -54,6 +60,10 @@ Remove-Item Env:CAMPUSMART_BROWSER_SMOKE
 
 Fresh databases provision indexes during startup. Before booting against a populated database, back it up and review `npm.cmd run db:indexes` on the intended connection. This inspection reports collision counts and never prints addresses. If the dry run reports zero groups, an operator can provision indexes with `npm.cmd run db:indexes -- --apply`. The command creates indexes without changing existing records. If it reports collisions, resolve account ownership through a controlled review before provisioning the unique index. Existing whitespace-padded or malformed addresses can also require operator review.
 
-Existing accounts retain their IDs, roles, email addresses and order history. Legacy plaintext credentials cannot sign in. The account owner can request a reset at `/request-password-reset` and follow the link sent to the recorded mailbox. If access to that mailbox is lost, use a manual identity review. Review access to backups that may still contain old credentials. Users with older signed tokens must sign in again. Existing administrators verify their configured campus email before moderating. For a fresh local demo, establish the first administrator through a trusted local database operator after the account verifies. The promotion HTTP endpoint requires an existing verified administrator.
+Existing accounts retain their IDs, roles, email addresses and order history. Legacy plaintext credentials cannot sign in. The account owner can request a reset at `/request-password-reset` and follow the link sent to the recorded mailbox. If access to that mailbox is lost, use a manual identity review. Review access to backups that may still contain old credentials. Users with older signed tokens must sign in again. Existing administrators verify their email address before moderating. For a fresh local demo, establish the first administrator through a trusted local database operator after the account verifies. The promotion HTTP endpoint requires an existing verified administrator.
 
 Old image references are retained. Legacy timestamp filenames for valid JPEG, PNG or WebP images up to 3 MiB continue to be served after re-encoding. Other files need inspection before reuse. Uploads are public by design, so they should contain only intended marketplace images.
+
+The populated isolated demo is available at [the local login page](http://localhost:5196/login). The separate [Compose readiness endpoint](http://127.0.0.1:8186/health/ready) checks the production-style stack.
+
+Personal and institutional addresses can register. Verification proves inbox ownership. Campus affiliation is optional and self-reported. The Phase 6.2 review uses an isolated copy on port 5197.

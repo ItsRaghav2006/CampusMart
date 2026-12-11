@@ -25,6 +25,9 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: ""
     },
+    offerEmails: { type:Boolean, default:true },
+    wishlistNotices: { type:Boolean, default:true },
+    campus: { type: String, trim: true, maxlength: 100, default: "" },
     phone: { type: String, default: "" },
     emailVerifiedAt: { type: Date },
     sessionVersion: { type: Number, default: 0, select: false },

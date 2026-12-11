@@ -4,6 +4,8 @@ node_modules/
 ai/.local/
 __pycache__/
 .ruff_cache/
+.phase5-review/
+.phase6-*/
 
 # Environment variables
 .env
@@ -32,3 +34,6 @@ yarn-error.log*
 # OS files
 .DS_Store
 Thumbs.db
+
+docs/design/phase5-reference.png
+docs/design/phase6-2b/

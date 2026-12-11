@@ -1,5 +1,5 @@
 import { useContext } from "react";
-import { Navigate } from "react-router-dom";
+import { Link,Navigate } from "react-router-dom";
 import { AuthContext } from "../context/auth";
 
 function RoleProtectedRoute({ children, allowedRoles, requireVerified = false }) {
@@ -10,7 +10,7 @@ function RoleProtectedRoute({ children, allowedRoles, requireVerified = false })
   }
 
   if (!allowedRoles.includes(user.role)) {
-    return <Navigate to="/" />;
+    return <main className="market-wrap discovery-page"><h1>Access restricted</h1><p>This page requires a different CampusMart role.</p><Link className="btn primary-action" to="/">Return home</Link></main>;
   }
 
   if (requireVerified && !user.emailVerified) return <Navigate to="/profile" replace />;

@@ -21,7 +21,7 @@ const listing = z.strictObject({
 const token = z.string().regex(/^[a-f\d]{64}$/);
 const empty = z.strictObject({});
 const schemas = {
-  register: z.strictObject({ name: text(80), email, password: newPassword }),
+  register: z.strictObject({ name: text(80), campus: z.string().trim().max(100).optional(), email, password: newPassword }),
   login: z.strictObject({ email, password: password(1) }),
   email: z.strictObject({ email }),
   verify: z.strictObject({ token }),

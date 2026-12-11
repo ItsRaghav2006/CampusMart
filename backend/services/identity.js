@@ -18,8 +18,7 @@ const comparePassword = async (value, hash) => {
   const matches = await bcrypt.compare(value, usable ? hash : dummyHash);
   return usable && matches;
 };
-const isCampusEmail = (email, config) => config.CAMPUS_EMAIL_DOMAINS.includes(email.trim().toLowerCase().split("@").at(-1));
-const isVerified = (user, config) => Boolean(user.emailVerifiedAt && isCampusEmail(user.email, config));
+const isVerified = user => Boolean(user.emailVerifiedAt);
 
 async function findByEmail(email, credentials = false) {
   // Never guess which account owns an ambiguous legacy address.
@@ -32,7 +31,7 @@ async function findByEmail(email, credentials = false) {
 function publicUser(user, config) {
   return {
     _id: user._id, name: user.name, email: user.email, role: user.role,
-    profile_image: user.profile_image, phone: user.phone,
+    profile_image: user.profile_image, phone: user.phone, campus: user.campus || "",
     emailVerified: isVerified(user, config)
   };
 }
@@ -65,7 +64,7 @@ async function sendIdentityLink(user, purpose, req) {
   const link = new URL("/" + route, config.APP_ORIGIN);
   link.hash = new URLSearchParams({ token: raw }).toString();
   try {
-    await sendMail({ to: user.email, subject, text: subject + "\n\n" + link.href });
+    await sendMail({ to:user.email, ...require("./notifications").template(subject, link.href, purpose === "verification" ? "Confirm ownership of this inbox. Campus affiliation is self-reported." : "Use this personal password reset link before it expires.") });
   } catch {
     log("warn", "identity_mail_failed", { requestId: req.id, purpose });
     await User.updateOne({ _id: user._id, [hash]: hashed }, { $unset: { [hash]: "", [expiry]: "" } });
@@ -83,4 +82,4 @@ async function consumeToken(purpose, token, changes) {
   return result;
 }
 
-module.exports = { hashPassword, comparePassword, isCampusEmail, isVerified, findByEmail, publicUser, issueSession, readSession, sendIdentityLink, consumeToken };
+module.exports = { hashPassword, comparePassword, isVerified, findByEmail, publicUser, issueSession, readSession, sendIdentityLink, consumeToken };

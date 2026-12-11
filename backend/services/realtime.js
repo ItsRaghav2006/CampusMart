@@ -37,16 +37,21 @@ function attachRealtime(server, config, log) {
   }
   io.use(async (socket, next) => {
     try { socket.data.session = await authenticate(socket); next(); }
-    catch { next(new Error("Sign in and verify your campus email")); }
+    catch { next(new Error("Sign in and verify your email")); }
   });
   io.on("connection", socket => {
     socket.join(socket.data.session.id);
     const timer = setTimeout(() => socket.disconnect(true), Math.max(0, socket.data.session.expires - Date.now()));
     socket.on("disconnect", () => clearTimeout(timer));
   });
-  const stream = Notice.watch([{ $match: { operationType: "insert" } }]);
-  stream.on("error", () => log("warn", "notification_stream_interrupted"));
-  stream.on("change", async change => {
+  let stream, restartTimer, closing = false;
+  const watch = () => {
+    stream = Notice.watch([{ $match: { operationType: "insert" } }]);
+    stream.on("change", onChange);
+    stream.on("error", () => log("warn","notification_stream_interrupted"));
+    stream.once("close", () => { if (!closing) restartTimer = setTimeout(watch, 2000); });
+  };
+  async function onChange(change) {
     const notice = change.fullDocument;
     for (const socketId of io.sockets.adapter.rooms.get(String(notice.user)) || []) {
       const socket = io.sockets.sockets.get(socketId);
@@ -59,17 +64,16 @@ function attachRealtime(server, config, log) {
         }
       } catch { socket?.disconnect(true); }
     }
-  });
-  let running = false;
-  const tick = async () => {
-    if (running) return;
-    running = true;
-    try { await expire(); await reminders(); } catch { log("warn", "commerce_sweep_failed"); }
-    finally { running = false; }
+  }
+  watch();
+  const stopSweep = require("./scheduler").scheduleTask(async () => { await expire(); await reminders(); },
+    30000,() => log("warn","commerce_sweep_failed"),false);
+  io.stopWorkers = async () => {
+    closing = true;
+    clearTimeout(restartTimer);
+    await Promise.all([stopSweep(),stream.close().catch(() => {})]);
   };
-  const timer = setInterval(tick, 30000);
-  timer.unref();
-  server.on("close", () => { clearInterval(timer); void stream.close().catch(() => {}); });
+  server.once("close",() => { if (!closing) void io.stopWorkers(); });
   return io;
 }
 module.exports = { attachRealtime, reminders };

@@ -196,7 +196,7 @@ function Products() {
                         Sold Out
                       </button>
                     ) : !user.emailVerified ? (
-                      <Link to="/profile" className="btn btn-secondary w-full">Verify campus email</Link>
+                      <Link to="/profile" className="btn btn-secondary w-full">Verify email</Link>
                     ) : product.seller?._id === user._id ? (
                       <div className="flex gap-2 w-full">
                         <Link

@@ -24,7 +24,7 @@ function authenticate(optional) {
 
 function verifiedCampus(req, res, next) {
   if (!isVerified(req.user, req.app.locals.config)) {
-    return next(new ApiError(403, "EMAIL_UNVERIFIED", "Verify your campus email before continuing"));
+    return next(new ApiError(403, "EMAIL_UNVERIFIED", "Verify your email before continuing"));
   }
   next();
 }

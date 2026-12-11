@@ -1,0 +1,15 @@
+groups:
+  - name: campusmart
+    rules:
+      - alert: APIUnavailable
+        expr: up{job="campusmart"} == 0
+        for: 1m
+      - alert: FrequentServerErrors
+        expr: sum(rate(campusmart_http_seconds_count{status=~"5.."}[5m])) / sum(rate(campusmart_http_seconds_count[5m])) > 0.05
+        for: 5m
+      - alert: SlowRequests
+        expr: histogram_quantile(0.95,sum by(le)(rate(campusmart_http_seconds_bucket[5m]))) > 2
+        for: 5m
+      - alert: WorkerFailures
+        expr: increase(campusmart_events_total{event=~"email_failure|.*_failed"}[10m]) >= 3
+        for: 2m

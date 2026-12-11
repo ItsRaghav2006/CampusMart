@@ -17,6 +17,7 @@ function errors(error, req, res, next) {
   if (!failure && error.code === 11000) failure = new ApiError(409, "CONFLICT", "Record already exists");
   if (!failure && ["CastError", "ValidationError"].includes(error.name)) failure = new ApiError(400, "INVALID_INPUT", "Invalid input");
   if (!failure && error instanceof URIError) failure = new ApiError(400, "INVALID_PATH", "Invalid URL path");
+  if (error.name?.startsWith("Mongo")) require("../services/telemetry").events.inc({event:"database_failure"});
   if (!failure) {
     req.app.locals.log("error", "request_failed", { requestId: req.id });
     failure = new ApiError(500, "INTERNAL_ERROR", "An unexpected error occurred");

@@ -10,6 +10,7 @@ from threading import RLock
 import numpy as np
 import onnxruntime as ort
 from fastapi import HTTPException
+from inference_timing import measure_inference
 from PIL import Image
 from pydantic import BaseModel, Field
 
@@ -49,9 +50,8 @@ class ImageEncoder:
         norm = (rgb - np.array([0.485, 0.456, 0.406], dtype=np.float32)) / np.array(
             [0.229, 0.224, 0.225], dtype=np.float32
         )
-        cls = self.session.run(None, {"pixel_values": norm.transpose(2, 0, 1)[None]})[
-            0
-        ][0, 0]
+        with measure_inference():
+            cls = self.session.run(None, {"pixel_values": norm.transpose(2, 0, 1)[None]})[0][0, 0]
         return cls / max(np.linalg.norm(cls), 1e-9)
 
 
@@ -137,6 +137,13 @@ def mount(app, dependencies, default_db):
             except Exception as err:
                 raise HTTPException(503, "Visual inference unavailable") from err
         return index
+
+    def close():
+        with lock:
+            if index is not None:
+                index.db.close()
+
+    app.state.close_visual_index = close
 
     @app.post("/vision/manifest", dependencies=dependencies)
     def manifest(rows: list[Entry]):

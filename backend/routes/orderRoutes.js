@@ -44,6 +44,13 @@ router.put("/locations/:id", protect, adminOnly, validate({ params: params(), bo
   if (!result) commerce.fail("Location not found", 404);
   res.json(result);
 });
+const preferences = user => ({ offerEmails:user.offerEmails !== false, wishlistNotices:user.wishlistNotices !== false });
+router.get("/notification-preferences", protect, validate(), (req,res) => res.json(preferences(req.user)));
+router.put("/notification-preferences", protect, validate({ body:z.strictObject({ offerEmails:z.boolean(), wishlistNotices:z.boolean() }) }), async (req,res) => {
+  await require("../models/User").updateOne({ _id:req.user._id }, { $set:req.body });
+  res.json(req.body);
+});
+router.get("/notifications/count", protect, validate(), async (req,res) => res.json({ unread:await Notice.countDocuments({user:req.user._id,read:false}) }));
 router.get("/notifications", protect, validate({ query: z.strictObject({ before: id.optional() }) }), async (req, res) => {
   const filter = { user: req.user._id };
   const items = await Notice.find({ ...filter, ...(req.query.before && { _id: { $lt: req.query.before } }) }).sort({ _id: -1 }).limit(30);

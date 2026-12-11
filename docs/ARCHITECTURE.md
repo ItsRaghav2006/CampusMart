@@ -1,5 +1,9 @@
 # Target Architecture
 
+## Phase 6 deployment
+
+Nginx serves the built React client and proxies same-origin traffic to the Express monolith. Express owns catalogue eligibility, payment verification, Socket.IO, the notice outbox and the email worker. Mongo transactions on an authenticated replica set commit inventory and notices together. Local files persist uploaded images, and a private CPU FastAPI process owns the rebuildable SQLite ranking index. The optional Prometheus and Grafana profile has loopback-only administration. [Deployment topology](DEPLOYMENT.md)
+
 ## Phase 4 marketplace intelligence
 
 Express owns the read-only shopping tool registry, listing drafting, live comparable prices, seller-scoped aggregations and administrator review records. The existing FastAPI service runs optional quantized image inference against a vision table in the discovery SQLite database. Text and image reconciliation run independently. A loopback-only chat provider can choose validated actions or categories. Core commerce runs independently of both providers. [Contracts and data flow](PHASE_4_MARKETPLACE_INTELLIGENCE.md)

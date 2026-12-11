@@ -8,7 +8,7 @@ const Order = require("../models/Order");
 const {available, ranked, preferences, popular} = require("../services/discovery");
 const id = z.string().regex(/^[a-f0-9]{24}$/i);
 const term = z.string().trim().max(100);
-const fields = "product_name price category product_condition createdAt";
+const fields = "product_name seller price category product_condition createdAt image deliveryEnabled";
 // One insertion, deletion or substitution in a single catalogue word.
 function nearWord(left, right) {
   if(Math.abs(left.length-right.length)>1) return false;
@@ -39,6 +39,7 @@ async function searchProducts(config, args) {
   }
   if (!rows?.length) {
     if(q.q) {
+      require("../services/telemetry").events.inc({event:"search_fallback"});
       const match={$regex:RegExp.escape(q.q),$options:"i"};
       filter.$or=[{product_name:match},{description:match}];
     }

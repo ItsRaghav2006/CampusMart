@@ -2,7 +2,7 @@ const mongoose = require("mongoose");
 const crypto = require("node:crypto");
 const Order = require("../models/Order");
 const Product = require("../models/Product");
-const { Code, Location, Notice } = require("../models/Commerce");
+const { Code, Location } = require("../models/Commerce");
 const { ApiError } = require("../middleware/errors");
 const fail = (message, status = 409) => { throw new ApiError(status, "COMMERCE_ERROR", message); };
 const tx = fn => mongoose.connection.transaction(fn, { readConcern: { level: "snapshot" }, writeConcern: { w: "majority" } });
@@ -13,7 +13,17 @@ async function record(order, event, actor, session) {
   order.history.push({ event, actor, at: new Date(), ...detail });
   await order.save({ session });
   for (const user of [order.buyer, order.seller].filter(Boolean)) {
-    await Notice.create([{ user, order: order._id, event, key: order.id + "/" + order.history.length }], { session });
+    await require("./notifications").notify(user, event, order.id + "/" + order.history.length, session, {
+      order:order._id, audience:order.buyer?.equals(user) ? "buyer" : "seller",
+      emailEvent:event === "offline" && order.payment_status === "Mutual" ? "mutual" : event
+    });
+  }
+  if (event === "dispute" || event === "fulfillment_deadline") {
+    const admins = await require("../models/User").distinct("_id",{
+      role:"admin",emailVerifiedAt:{ $type:"date" },_id:{ $nin:[order.buyer,order.seller] }
+    }).session(session);
+    for (const user of admins) await require("./notifications").notify(user,"dispute_review",
+      order.id + "/" + order.history.length,session,{order:order._id,audience:"admin"});
   }
 }
 
@@ -24,6 +34,7 @@ async function release(order, status, actor, session) {
   order.order_status = status;
   order.reservation = "released";
   await Code.deleteOne({ _id: order._id }, { session });
+  await require("./notifications").wishlistUpdate(order.product,"wishlist_available","released/" + order.id,session);
   await record(order, status, actor, session);
 }
 
@@ -109,7 +120,10 @@ async function transition(req, action) {
     if (!order) fail("Order not found", 404);
     const actor = req.user._id;
     const side = role(order, req.user);
-    if (action === "resolve") authorized(req.user.role, "admin");
+    if (action === "resolve") {
+      authorized(req.user.role, "admin");
+      if (side) fail("Another administrator must review this dispute",403);
+    }
     else if (!side) fail("Order participant required", 403);
     const { config } = req.app.locals;
     const body = req.body;

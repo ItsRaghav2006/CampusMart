@@ -60,6 +60,7 @@ async function visualSearch(config, buffer, filters) {
         z.object({
           id: z.string().regex(/^[a-f0-9]{24}$/),
           image: z.string().max(100),
+          score: z.number().finite(),
         }),
       )
       .max(100)
@@ -90,28 +91,15 @@ async function visualSearch(config, buffer, filters) {
   })
     .select("product_name price image product_condition")
     .lean();
+  const minimum = Math.max(0.62, (hits[0]?.score ?? 0) - 0.12);
   return hits
+    .filter(hit => hit.score >= minimum)
     .map((h) => rows.find((r) => String(r._id) === h.id && r.image === h.image))
     .filter(Boolean)
     .slice(0, 24);
 }
 function scheduleImages(config, log) {
   if (!config.VISUAL_SEARCH || !config.DISCOVERY_URL) return () => {};
-  let busy = false;
-  async function tick() {
-    if (busy) return;
-    busy = true;
-    try {
-      await syncImages(config, log);
-    } catch {
-      log("warn", "visual_sync_failed");
-    } finally {
-      busy = false;
-    }
-  }
-  void tick();
-  const timer = setInterval(tick, 60000);
-  timer.unref();
-  return () => clearInterval(timer);
+  return require("./scheduler").scheduleTask(() => syncImages(config,log),60000,() => log("warn","visual_sync_failed"));
 }
 module.exports = { syncImages, visualSearch, imageBytes, scheduleImages };

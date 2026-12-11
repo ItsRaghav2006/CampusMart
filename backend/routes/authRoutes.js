@@ -12,6 +12,7 @@ router.post("/verify-email", validate({ body: schemas.verify }), controller.veri
 router.post("/request-password-reset", validate({ body: schemas.email }), controller.requestPasswordReset);
 router.post("/reset-password", validate({ body: schemas.reset }), controller.resetPassword);
 router.get("/profile", protect, validate(), controller.getUserProfile);
+router.delete("/profile/image", protect, validate(), controller.removeProfileImage);
 router.put("/profile", protect, upload.single("profile_image"), validate({ body: schemas.profile }), controller.updateUserProfile);
 router.delete("/admin/user/:id", protect, adminOnly, validate({ params: params() }), controller.deleteUser);
 router.put("/admin/make-admin/:id", protect, adminOnly, validate({ params: params() }), controller.makeAdmin);

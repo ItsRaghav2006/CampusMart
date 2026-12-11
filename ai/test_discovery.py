@@ -1,3 +1,4 @@
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -40,6 +41,23 @@ class DiscoveryTest(unittest.TestCase):
         self.assertEqual((a, j), dataset())
         self.assertEqual(interactions(a), interactions(a))
         self.assertEqual(len(a), 500)
+
+    def test_missing_model_and_damaged_derived_index(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaises(FileNotFoundError):
+                Encoder(folder)
+            file = Path(folder) / "index.sqlite"
+            file.write_bytes(b"damaged disposable fixture")
+            with self.assertRaises(sqlite3.DatabaseError):
+                Index(file, self.encoder)
+            file.rename(file.with_suffix(".quarantined"))
+            docs, _ = dataset()
+            recovered = Index(file, self.encoder)
+            try:
+                self.assertEqual(recovered.sync(docs[:2]), 2)
+                self.assertEqual(len(recovered.docs), 2)
+            finally:
+                recovered.db.close()
 
     def test_atomic_incremental_index(self):
         docs, _ = dataset()

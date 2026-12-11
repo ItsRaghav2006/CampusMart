@@ -4,6 +4,7 @@ const { randomUUID } = require("node:crypto");
 const path = require("node:path");
 
 function createMailer(config) {
+  if (config.MAIL_MODE === "disabled") return async () => { throw new Error("Email delivery disabled"); };
   if (config.MAIL_MODE === "local") {
     return async message => {
       await mkdir(config.MAIL_DIR, { recursive: true, mode: 0o700 });
@@ -22,9 +23,12 @@ function createMailer(config) {
     greetingTimeout: 5000,
     socketTimeout: 10000
   });
-  return ({ to, subject, text }) => transport.sendMail({
-    from: config.MAIL_FROM, to: { address: to, name: "" }, subject, text
-  });
+  return ({ to, subject, text, html, messageId }) => {
+    if (config.NODE_ENV !== "production" && to !== config.MAIL_TEST_RECIPIENT) throw new Error("Recipient outside test allowlist");
+    return transport.sendMail({
+    from: config.MAIL_FROM, to: { address: to, name: "" }, subject, text, html, messageId
+    });
+  };
 }
 
 module.exports = { createMailer };

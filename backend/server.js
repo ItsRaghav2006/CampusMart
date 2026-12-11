@@ -30,13 +30,21 @@ async function start() {
       logger("error", "account_index_unavailable", { action: "Run the read-only db:indexes check" });
       throw new Error("Account index unavailable");
     }
-    const server = createApp(config).listen(config.PORT, config.HOST);
-    server.once("close", require("./services/discovery").schedule(config, logger));
-    server.once("close", require("./services/visualCatalogue").scheduleImages(config, logger));
+    const app = createApp(config);
+    const server = app.listen(config.PORT, config.HOST);
+    const stopMail = require("./services/notifications").startWorker(config, app.locals.sendMail, logger);
+    const stopIndex = require("./services/discovery").schedule(config, logger);
+    const stopImages = require("./services/visualCatalogue").scheduleImages(config, logger);
     const io = require("./services/realtime").attachRealtime(server, config, logger);
     server.on("listening", () => logger("info", "server_listening", { port: config.PORT }));
     for (const signal of ["SIGINT", "SIGTERM"]) {
-      process.once(signal, () => io.close(() => { void mongoose.disconnect(); }));
+      process.once(signal, async () => {
+        if (app.locals.draining) return;
+        app.locals.draining = true;
+        const stopped = new Promise(resolve => io.close(resolve));
+        await Promise.all([stopped,stopMail(),stopIndex(),stopImages(),io.stopWorkers()]);
+        await mongoose.disconnect();
+      });
     }
     server.on("error", async () => {
       logger("error", "listen_failed");

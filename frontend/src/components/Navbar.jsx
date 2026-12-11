@@ -1,114 +1,137 @@
-import { assetUrl } from "../api/axios";
-import { Link } from "react-router-dom";
-import { useContext, useState } from "react";
+import {assetUrl} from "../api/axios";
+import NoticeBell from "./NoticeBell";
+import { useContext } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { AuthContext } from "../context/auth";
 import { ThemeContext } from "../context/theme";
+import { Icon, Wordmark } from "./Marketplace";
 
-function Navbar() {
+export default function Navbar() {
   const { user, logout } = useContext(AuthContext);
-  const { theme, toggleTheme } = useContext(ThemeContext);
-  const [dropdownOpen, setDropdownOpen] = useState(false);
-
+  const { theme, setTheme } = useContext(ThemeContext);
+  const location = useLocation();
+  const verified = user?.emailVerified;
+  const {pathname,hash} = location;
+  const current = destination => ({
+    explore: pathname==="/discover" || pathname.startsWith("/product/"),
+    assistant: pathname==="/intelligence" && !["#analytics","#trust"].includes(hash),
+    messages: pathname==="/commerce" && hash==="#messages",
+    listings: ["/my-listings","/add-product"].includes(pathname) || pathname.startsWith("/edit-product/"),
+    analytics: pathname==="/seller/analytics",
+    admin: pathname==="/admin" || pathname.startsWith("/admin/"),
+    wishlist: pathname==="/commerce" && hash==="#wishlist",
+  })[destination] ? "page" : undefined;
   return (
-    <nav className="glass-nav justify-between">
-      <div className="nav-brand">
-        <Link to="/" style={{ fontSize: '22px', fontWeight: '800', color: 'var(--primary)', letterSpacing: '-0.5px' }}>
-          CampusMart 
-        </Link>
-      </div>
-
-      <div className="nav-links flex items-center gap-6" style={{ fontWeight: '500' }}>
-        <Link to="/">Home</Link>
-
-        <button 
-          onClick={toggleTheme} 
-          style={{ background: 'transparent', border: 'none', fontSize: '20px', cursor: 'pointer', padding: '0 8px', boxShadow: 'none' }}
-          title="Toggle Theme"
-        >
-          {theme === "light" ? "🌙" : "☀️"}
-        </button>
-
-        {!user ? (
-          <>
-            <Link to="/login">Login</Link>
-            <Link to="/register" className="btn">Register</Link>
-          </>
-        ) : (
-          <div className="flex items-center gap-6">
-            {user.emailVerified && <Link to="/commerce">Marketplace</Link>}
-            {user.emailVerified && <Link to="/intelligence">Shopping tools</Link>}
-            {user.role === "admin" && user.emailVerified && (
-              <Link to="/admin">Admin Panel</Link>
-            )}
-            
-            {user.role === "student" && (
-              <>
-                {user.emailVerified && <Link to="/add-product">Add Product</Link>}
-                <Link to="/seller-orders">Orders</Link>
-              </>
-            )}
-
-            <div style={{ position: 'relative' }}>
-              <button 
-                onClick={() => setDropdownOpen(!dropdownOpen)} 
-                className="flex items-center gap-2"
-                style={{ background: 'transparent', padding: '0', border: 'none', boxShadow: 'none', color: 'var(--text-main)' }}
+    <header className="market-header">
+      <a className="skip-link" href="#main-content">
+        Skip to content
+      </a>
+      <div className="header-inner">
+        <Wordmark />
+        <span className="brand-tagline">
+          The Student
+          <br /> Marketplace
+        </span>
+        <nav className="desktop-nav" aria-label="Primary">
+          <Link className="explore-link" aria-current={current("explore")} to="/discover">
+            <Icon name="grid" />
+            Explore
+          </Link>
+          <Link aria-current={current("assistant")} to="/intelligence"><Icon name="spark"/>AI Assistant</Link>
+          {verified && <Link aria-current={current("messages")} to="/commerce#messages">Messages</Link>}
+          {verified && user.role === "student" && (
+            <>
+              <Link aria-current={current("listings")} to="/my-listings">My listings</Link>
+              <Link aria-current={current("analytics")} to="/seller/analytics">Analytics</Link>
+            </>
+          )}
+          {verified && user.role === "admin" && <Link aria-current={current("admin")} to="/admin">Admin</Link>}
+        </nav>
+        <div className="header-actions">
+          {verified && (
+            <>
+              <NoticeBell key={user._id} />
+              <Link
+                className="icon-button desktop-shortcut"
+                aria-label="Wishlist" aria-current={current("wishlist")}
+                to="/commerce#wishlist"
               >
-                {user.profile_image ? (
-                  <img
-                    src={assetUrl(user.profile_image)}
-                    alt="Profile"
-                    style={{
-                      width: "36px",
-                      height: "36px",
-                      borderRadius: "50%",
-                      objectFit: "cover",
-                      border: '2px solid var(--border-color)'
-                    }}
-                  />
-                ) : (
-                  <div style={{ width: "36px", height: "36px", borderRadius: "50%", background: "var(--border-color)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                    👤
-                  </div>
-                )}
-                <span style={{ fontWeight: 600, fontSize: '14px' }}>{user.name}</span>
-                <span style={{ fontSize: '10px' }}>▼</span>
-              </button>
-
-              {dropdownOpen && (
-                <div style={{
-                  position: 'absolute',
-                  top: '100%',
-                  right: 0,
-                  marginTop: '10px',
-                  background: 'var(--bg-card)',
-                  border: '1px solid var(--border-color)',
-                  borderRadius: 'var(--border-radius)',
-                  boxShadow: 'var(--shadow-card)',
-                  width: '180px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  overflow: 'hidden',
-                  zIndex: 100
-                }}>
-                  <Link to="/profile" onClick={() => setDropdownOpen(false)} style={{ padding: '12px 16px', borderBottom: '1px solid var(--border-color)', display: 'block', color: 'var(--text-main)', fontSize: '14px' }}>Profile</Link>
-                  {user.role === "student" && (
-                    <Link to="/dashboard" onClick={() => setDropdownOpen(false)} style={{ padding: '12px 16px', borderBottom: '1px solid var(--border-color)', display: 'block', color: 'var(--text-main)', fontSize: '14px' }}>Dashboard</Link>
-                  )}
-                  <button 
-                    onClick={() => { logout(); setDropdownOpen(false); }} 
-                    style={{ padding: '12px 16px', background: 'transparent', color: 'var(--danger)', border: 'none', boxShadow: 'none', textAlign: 'left', width: '100%', borderRadius: 0, fontSize: '14px' }}
-                  >
-                    Logout
-                  </button>
-                </div>
+                <Icon name="heart" />
+              </Link>
+            </>
+          )}
+          {!user && (
+            <Link className="sign-in-link" to="/login">
+              Sign in
+            </Link>
+          )}
+          <details className="header-menu" key={location.key} onKeyDown={(event)=>{
+            if(event.key==="Escape"&&event.currentTarget.open){
+              event.currentTarget.open=false;
+              event.currentTarget.querySelector("summary")?.focus();
+            }
+          }}>
+            <summary
+              aria-label={
+                user ? "Account and navigation" : "Navigation and theme"
+              }
+            >
+              {user ? (
+                <span>{user.profile_image ? <img className="nav-avatar" src={assetUrl(user.profile_image)} alt=""/> : user.name?.[0]?.toUpperCase() || "U"}</span>
+              ) : (
+                <Icon name="menu" />
               )}
+            </summary>
+            <div className="menu-panel">
+              <Link className="menu-mobile-primary" aria-current={current("explore")} to="/discover">Explore marketplace</Link>
+              <Link className="menu-mobile-primary" aria-current={current("assistant")} to="/intelligence">Shopping tools</Link>
+              {verified && (
+                <>
+                  <Link to="/commerce">Orders and checkout</Link>
+                  <Link className="menu-mobile-primary" aria-current={current("messages")} to="/commerce#messages">Messages</Link>
+                  <Link to="/commerce#wishlist">Wishlist</Link>
+                  <Link to="/commerce#notifications">Notifications</Link>
+                </>
+              )}
+              {verified && user.role === "student" && (
+                <>
+                  <Link className="menu-mobile-primary" aria-current={current("listings")} to="/my-listings">My listings</Link>
+                  <Link to="/seller-orders">Seller orders</Link>
+                  <Link className="menu-mobile-primary" aria-current={current("analytics")} to="/seller/analytics">Analytics</Link>
+                  <Link to="/add-product">Sell an item</Link>
+                </>
+              )}
+              {verified && user.role === "admin" && (
+                <Link className="menu-mobile-primary" aria-current={current("admin")} to="/admin">Admin dashboard</Link>
+              )}
+              {user ? (
+                <>
+                  <Link to="/profile">Profile and verification</Link>
+                  <button type="button" onClick={logout}>
+                    Sign out
+                  </button>
+                </>
+              ) : (
+                <>
+                  <Link to="/login">Sign in</Link>
+                  <Link to="/register">Create account</Link>
+                </>
+              )}
+              <label>
+                Appearance
+                <select
+                  value={theme}
+                  onChange={(e) => setTheme(e.target.value)}
+                >
+                  <option value="light">Light</option>
+                  <option value="dark">Dark</option>
+                  <option value="system">System</option>
+                </select>
+              </label>
             </div>
-          </div>
-        )}
+          </details>
+        </div>
       </div>
-    </nav>
+    </header>
   );
 }
-
-export default Navbar;
