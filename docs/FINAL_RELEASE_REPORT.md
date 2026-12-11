@@ -43,6 +43,8 @@ The repository now pins MongoDB 8.0.40, Prometheus 3.13.7 LTS and Grafana 12.4.1
 
 Trivy 0.69.3 scanned the following images against the database updated 11 December 2026 at 13:30 UTC. Only Critical and High were selected.
 
+The web row records the earlier scan of Nginx 1.30.8-r1. The first hosted build found that Alpine had replaced that package with 1.30.9-r0. The Dockerfile now requires at least 1.30.9-r0 from the same Alpine branch. The earlier scan is evidence for the image actually scanned.
+
 | Image | Critical | High | High records with a listed fix |
 | --- | ---: | ---: | ---: |
 | MongoDB 8.0.40 | 1 | 38 | 38 |
