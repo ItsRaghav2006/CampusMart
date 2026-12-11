@@ -1,9 +1,9 @@
+const { ApiError } = require("./errors");
+const { verifiedCampus } = require("./authMiddleware");
+
 const adminOnly = (req, res, next) => {
-  if (req.user && req.user.role === "admin") {
-    next();
-  } else {
-    res.status(403).json({ message: "Admin access only" });
-  }
+  if (req.user?.role !== "admin") return next(new ApiError(403, "FORBIDDEN", "Admin access only"));
+  verifiedCampus(req, res, next);
 };
 
 module.exports = adminOnly;

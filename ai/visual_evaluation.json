@@ -1,0 +1,13 @@
+{
+  "precision5": 1.0,
+  "recall5": 0.8333333333333334,
+  "recall10": 1.0,
+  "mean_ms": 52.55071252274016,
+  "queries": 24,
+  "indexed": 48,
+  "index_s": 2.959658299922012,
+  "load_s": 0.15187960001640022,
+  "index_bytes": 110592,
+  "model_bytes": 24451943,
+  "revision": "c2bb04a51fab207c420665f1946016107bffc701"
+}

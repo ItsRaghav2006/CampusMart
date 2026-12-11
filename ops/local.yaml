@@ -1,0 +1,11 @@
+services:
+  api:
+    environment:
+      NODE_ENV: development
+      APP_ORIGIN: http://127.0.0.1:${WEB_PORT:-8186}
+      CORS_ORIGINS: http://127.0.0.1:${WEB_PORT:-8186},http://localhost:${WEB_PORT:-8186}
+      MAIL_MODE: local
+      MAIL_DIR: /app/.mail
+    volumes: ["mail-capture:/app/.mail"]
+volumes:
+  mail-capture:

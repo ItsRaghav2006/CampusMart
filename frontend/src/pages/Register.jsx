@@ -1,3 +1,4 @@
+import {PasswordInput} from "../components/Workspace";
 import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import api from "../api/axios";
@@ -10,6 +11,8 @@ function Register() {
     password: ""
   });
 
+  const [busy,setBusy]=useState(false);
+  const [feedback,setFeedback]=useState("");
   const navigate = useNavigate();
 
   const handleChange = (e) => {
@@ -18,64 +21,71 @@ function Register() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (busy) return;
+    setBusy(true);setFeedback("");
 
     try {
-      await api.post("/auth/register", form);
-      toast.success("Registration successful! Please login.");
+      const { data } = await api.post("/auth/register", form, { anonymous: true });
+      toast.success(data.message);
       navigate("/login");
     } catch (error) {
-      toast.error(error.response?.data?.message || "Error registering");
-    }
+      setFeedback(error.response?.data?.message || "Could not create your account.");
+    } finally { setBusy(false); }
   };
 
   return (
-    <div className="container mt-8 flex justify-center">
-      <div className="glass-panel" style={{ width: '100%', maxWidth: '450px' }}>
-        <h2 className="text-center mb-6">Create an Account</h2>
+    <main className="auth-surface">
+        <h1>Create an account</h1>
         <form onSubmit={handleSubmit}>
           <div className="form-group">
-            <label>Full Name</label>
-            <input 
-              name="name" 
+            <label htmlFor="Register-name">Full Name</label>
+            <input
+              id="Register-name" name="name"
               type="text"
-              placeholder="John Doe" 
-              onChange={handleChange} 
-              required 
+              autoComplete="name"
+              onChange={handleChange}
+              required
             />
           </div>
-          
+
           <div className="form-group">
-            <label>Email Address</label>
-            <input 
-              name="email" 
-              type="email" 
-              placeholder="you@campus.edu" 
-              onChange={handleChange} 
-              required 
+            <label htmlFor="Register-email">Email Address</label>
+            <input
+              id="Register-email" name="email"
+              type="email"
+              autoComplete="email" placeholder="you@example.com"
+              onChange={handleChange}
+              required
             />
           </div>
-          
+
+          <div className="form-group">
+            <label htmlFor="register-campus">Campus affiliation (optional)</label>
+            <input id="register-campus" name="campus" autoComplete="organization" maxLength={100} onChange={handleChange} aria-describedby="campus-help" />
+            <small id="campus-help">Self-reported. Email verification confirms ownership of your inbox.</small>
+          </div>
           <div className="form-group mb-6">
-            <label>Password</label>
-            <input 
-              name="password" 
-              type="password" 
-              placeholder="••••••••" 
-              onChange={handleChange} 
-              required 
+            <label htmlFor="Register-password">Password</label>
+            <PasswordInput
+              id="Register-password" name="password"
+              autoComplete="new-password"
+              minLength={10}
+              placeholder="••••••••"
+              onChange={handleChange}
+              required
             />
           </div>
-          
-          <button type="submit" className="w-full btn" style={{ padding: '0.8rem' }}>
+
+          {feedback && <p className="field-error" role="alert">{feedback}</p>}
+          <button type="submit" className="w-full btn" disabled={busy}>
             Register
           </button>
         </form>
-        
+
         <div className="text-center mt-6 text-muted" style={{ fontSize: '0.9rem' }}>
           Already have an account? <Link to="/login" style={{ fontWeight: 600 }}>Login</Link>
         </div>
-      </div>
-    </div>
+    </main>
   );
 }
 

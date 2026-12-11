@@ -1,23 +1,24 @@
-import { useEffect, useState } from "react";
+import {DataTable, PageHeading} from "../components/Workspace";
+import { useCallback, useState } from "react";
+import { useRequestEffect } from "../api/useRequestEffect";
 import api from "../api/axios";
 import { toast } from "react-toastify";
 
 function AdminUsers() {
-  const [users, setUsers] = useState([]);
+  const [users, setUsers] = useState(null);
+  const [loadFailed,setLoadFailed]=useState(false);
 
-  useEffect(() => {
-    fetchUsers();
+  const fetchUsers = useCallback(async (signal) => {
+    try {
+      const res = await api.get("/auth/admin/users", { signal });
+      setUsers(res.data);
+    } catch {
+      if (signal?.aborted) return;
+      setLoadFailed(true);
+    }
   }, []);
 
-  const fetchUsers = async () => {
-    try {
-      const res = await api.get("/auth/admin/users");
-      setUsers(res.data);
-    } catch (error) {
-      console.error(error);
-      toast.error("Failed to fetch users");
-    }
-  };
+  useRequestEffect(fetchUsers);
 
   const handleDelete = async (id) => {
   if (!window.confirm("Delete this user?")) return;
@@ -26,101 +27,32 @@ function AdminUsers() {
     await api.delete(`/auth/admin/user/${id}`);
     toast.success("User deleted");
     fetchUsers();
-  } catch (error) {
+  } catch {
     toast.error("Error deleting user");
   }
 };
 
 const handleMakeAdmin = async (id) => {
+  if (!window.confirm("Grant this account administrator permissions?")) return;
   try {
     await api.put(`/auth/admin/make-admin/${id}`);
     toast.success("User is now admin");
     fetchUsers();
-  } catch (error) {
+  } catch {
     toast.error("Error updating role");
   }
 };
 
-  return (
-    <div className="container mt-8">
-      <h2 className="section-title mb-6">All Users</h2>
-
-      {users.length === 0 ? (
-        <p className="text-muted">No users found</p>
-      ) : (
-        <div className="grid grid-cols-3 gap-4">
-          {users.map((user) => (
-            <div className="card">
-
-            <div className="card-content p-3">
-              
-              <h4 className="card-title mb-1">{user.name}</h4>
-
-              <p className="text-muted text-sm">📧 {user.email}</p>
-
-              <p className="mt-1 text-sm">
-                Role:
-                <span
-                  className="badge"
-                  style={{
-                    background: user.role === "admin" ? "#6f42c1" : "#6c757d",
-                    padding: "3px 8px",
-                    marginLeft: "6px"
-                  }}
-                >
-                  {user.role}
-                </span>
-              </p>
-
-              <p className="text-xs text-muted mt-1">
-                Joined: {new Date(user.createdAt).toLocaleDateString()}
-              </p>
-                  
-              <div
-                style={{
-                  borderTop: "1px solid var(--border-color)",
-                  marginTop: "12px",
-                  paddingTop: "10px"
-                }}
-              >
-                <div className="flex gap-2 justify-between">
-
-                  {user.role !== "admin" && (
-                    <button
-                      onClick={() => handleMakeAdmin(user._id)}
-                      className="btn btn-sm"
-                      style={{
-                        flex: 1,
-                        fontSize: "12px",
-                        padding: "6px"
-                      }}
-                    >
-                      Make Admin
-                    </button>
-                  )}
-
-                  <button
-                    onClick={() => handleDelete(user._id)}
-                    className="btn btn-danger btn-sm"
-                    style={{
-                      flex: 1,
-                      fontSize: "12px",
-                      padding: "6px"
-                    }}
-                  >
-                    Delete
-                  </button>
-
-                </div>
-              </div>
-
-            </div>
-          </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
+  const [query,setQuery]=useState("");
+  const visible=users?.filter(user=>(user.name+" "+user.email).toLowerCase().includes(query.trim().toLowerCase()));
+  return <main className="workspace-page"><PageHeading title="Users"/>
+    <div className="workspace-toolbar"><label>Search users<input type="search" value={query} onChange={e=>setQuery(e.target.value)}/></label></div>
+    {loadFailed ? <p role="alert">Could not load users.</p> : !visible ? <p role="status">Loading users?</p> : !visible.length ? <p role="status">No matching users.</p> :
+      <DataTable caption="User accounts" columns={["Name","Email","Role","Joined","Actions"]}>
+        {visible.map(user=><tr key={user._id}><th scope="row">{user.name}</th><td>{user.email}</td><td><span className="state-pill">{user.role==="admin"?"Administrator":"Member"}</span></td><td>{new Date(user.createdAt).toLocaleDateString()}</td>
+          <td>{user.role!=="admin" && <div className="inline-actions"><button className="utility-button" onClick={()=>handleMakeAdmin(user._id)}>Make admin</button><button className="utility-button danger-action" onClick={()=>handleDelete(user._id)}>Delete</button></div>}</td></tr>)}
+      </DataTable>}
+  </main>;
 }
 
 export default AdminUsers;

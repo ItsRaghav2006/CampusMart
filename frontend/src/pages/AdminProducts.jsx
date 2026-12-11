@@ -1,23 +1,26 @@
-import { useEffect, useState } from "react";
-import api from "../api/axios";
+import {DataTable, PageHeading} from "../components/Workspace";
+import {formatPrice} from "../formatPrice";
+import {Link} from "react-router-dom";
+import { useCallback, useState } from "react";
+import { useRequestEffect } from "../api/useRequestEffect";
+import api, { assetUrl } from "../api/axios";
 import { toast } from "react-toastify";
 
 function AdminProducts() {
-  const [products, setProducts] = useState([]);
+  const [products, setProducts] = useState(null);
+  const [loadFailed,setLoadFailed]=useState(false);
 
-  useEffect(() => {
-    fetchProducts();
+  const fetchProducts = useCallback(async (signal) => {
+    try {
+      const res = await api.get("/products/admin/all", { signal });
+      setProducts(res.data);
+    } catch {
+      if (signal?.aborted) return;
+      setLoadFailed(true);
+    }
   }, []);
 
-  const fetchProducts = async () => {
-    try {
-      const res = await api.get("/products/admin/all");
-      setProducts(res.data);
-    } catch (error) {
-      console.error(error);
-      toast.error("Failed to load products");
-    }
-  };
+  useRequestEffect(fetchProducts);
 
   const handleDelete = async (id) => {
     if (!window.confirm("Delete this product?")) return;
@@ -26,98 +29,36 @@ function AdminProducts() {
       await api.delete(`/products/${id}`);
       toast.success("Product deleted");
       fetchProducts();
-    } catch (error) {
+    } catch {
       toast.error("Error deleting product");
     }
   };
 
-  const handleApprove = async (id) => {
+  const moderate = async (id,status) => {
     try {
-      await api.put(`/products/approve/${id}`, { status: "Approved" });
-      toast.success("Product approved");
+      await api.put(`/products/approve/${id}`, { status });
+      toast.success("Listing "+status.toLowerCase());
       fetchProducts();
-    } catch (error) {
+    } catch {
       toast.error("Error approving product");
     }
   };
 
-  return (
-    <div className="container mt-8">
-      <h2 className="section-title mb-6">All Products</h2>
-
-      {products.length === 0 ? (
-        <p className="text-muted">No products found</p>
-      ) : (
-        <div className="grid grid-cols-4 gap-4">
-          {products.map((product) => (
-            <div key={product._id} className="card flex flex-col">
-
-              {/* Image */}
-              <div className="card-img-container">
-                {product.image ? (
-                  <img
-                    src={`http://localhost:5000/${product.image}`}
-                    alt={product.product_name}
-                    className="card-img"
-                  />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center">
-                    No Image
-                  </div>
-                )}
-              </div>
-
-              {/* Content */}
-              <div className="card-content flex flex-col flex-1">
-                <h4 className="card-title">{product.product_name}</h4>
-
-                <div className="card-price">₹{product.price}</div>
-
-                <p className="text-muted text-sm">
-                  👤 {product.seller?.name}
-                </p>
-
-                {/* STATUS */}
-                <span
-                  className="badge mt-2"
-                  style={{
-                    background:
-                      product.approval_status === "Approved"
-                        ? "green"
-                        : product.approval_status === "Pending"
-                        ? "orange"
-                        : "red",
-                  }}
-                >
-                  {product.approval_status}
-                </span>
-
-                {/* ACTIONS */}
-                <div className="flex gap-2 mt-auto pt-4">
-                  {product.approval_status === "Pending" && (
-                    <button
-                      className="btn btn-success flex-1"
-                      onClick={() => handleApprove(product._id)}
-                    >
-                      Approve
-                    </button>
-                  )}
-
-                  <button
-                    className="btn btn-danger flex-1"
-                    onClick={() => handleDelete(product._id)}
-                  >
-                    Delete
-                  </button>
-                </div>
-
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+  const [query,setQuery] = useState("");
+  const [status,setStatus] = useState("");
+  const visible=products?.filter(p=>(!status||p.approval_status===status)&&p.product_name.toLowerCase().includes(query.trim().toLowerCase()));
+  return <main className="workspace-page">
+    <PageHeading title="Listing moderation"/>
+    <div className="workspace-toolbar"><label>Search listings<input type="search" value={query} onChange={e=>setQuery(e.target.value)}/></label>
+      <label>Status<select value={status} onChange={e=>setStatus(e.target.value)}><option value="">All statuses</option>{["Pending","Approved","Rejected","Sold"].map(value=><option key={value}>{value}</option>)}</select></label>
     </div>
-  );
+    {loadFailed ? <p role="alert">Could not load listings.</p> : !visible ? <p role="status">Loading listings?</p> : !visible.length ? <p role="status">No matching listings.</p> :
+      <DataTable caption="Listings" columns={["Listing","Seller","Price","Status","Actions"]}>
+        {visible.map(p=><tr key={p._id}><td><div className="data-item">{p.image && <img src={assetUrl(p.image)} alt=""/>}<Link to={"/product/"+p._id}>{p.product_name}</Link></div></td><td>{p.seller?.name||"Former member"}</td><td>{formatPrice(p.price)}</td><td><span className="state-pill">{p.approval_status}</span></td>
+          <td><div className="inline-actions">{p.approval_status==="Pending" && <><button onClick={()=>moderate(p._id,"Approved")}>Approve</button><button className="utility-button" onClick={()=>moderate(p._id,"Rejected")}>Reject</button></>}<button className="utility-button danger-action" onClick={()=>handleDelete(p._id)}>Delete</button></div></td>
+        </tr>)}
+      </DataTable>}
+  </main>;
 }
 
 export default AdminProducts;

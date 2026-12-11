@@ -1,6 +1,7 @@
-import { useEffect, useState, useContext } from "react";
-import api from "../api/axios";
-import { AuthContext } from "../context/AuthContext";
+import { useCallback, useEffect, useState, useContext } from "react";
+import { useRequestEffect } from "../api/useRequestEffect";
+import api, { assetUrl } from "../api/axios";
+import { AuthContext } from "../context/auth";
 import { Link } from "react-router-dom";
 import { toast } from "react-toastify";
 
@@ -18,18 +19,6 @@ function Products() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetchCategories();
-  }, []);
-
-  useEffect(() => {
-    fetchProducts();
-  }, [debouncedKeyword, category, page, sort]);
-
-  useEffect(() => {
-    if (user) fetchUserOrders();
-  }, [user]);
-
-  useEffect(() => {
     const handler = setTimeout(() => {
       setDebouncedKeyword(keyword);
     }, 500);
@@ -37,39 +26,32 @@ function Products() {
     return () => clearTimeout(handler);
   }, [keyword]);
 
-  const fetchProducts = async () => {
+  const fetchProducts = useCallback(async (signal) => {
     try {
-      setLoading(true);
-      let query = `/products?page=${page}&`;
-
-      if (debouncedKeyword) query += `keyword=${debouncedKeyword}&`;
-      if (category) query += `category=${category}&`;
-      if (sort) query += `sort=${sort}&`;
-
-      const res = await api.get(query);
+      const res = await api.get("/products", { signal, params: { page, keyword: debouncedKeyword, category, sort } });
 
       setProducts(res.data.products);
       setTotalPages(res.data.totalPages);
-    } catch (error) {
-      console.error(error);
+    } catch {
+      if (signal?.aborted) return;
       toast.error("Failed to fetch products");
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  };
+  }, [debouncedKeyword, category, page, sort]);
 
-  const fetchCategories = async () => {
+  const fetchCategories = useCallback(async (signal) => {
     try {
-      const res = await api.get("/categories");
+      const res = await api.get("/categories", { signal });
       setCategories(res.data);
-    } catch (error) {
-      console.error(error);
+    } catch {
+      if (!signal?.aborted) toast.error("Could not load marketplace data");
     }
-  };
+  }, []);
 
-  const fetchUserOrders = async () => {
+  const fetchUserOrders = useCallback(async (signal) => {
     try {
-      const res = await api.get("/orders/my-orders");
+      const res = await api.get("/orders/my-orders", { signal });
 
       const ids = res.data
         .filter(order =>
@@ -79,20 +61,20 @@ function Products() {
         .map(order => order.product?._id);
 
       setOrderedProductIds(ids);
-    } catch (error) {
-      console.error("Error fetching user orders:", error);
+    } catch {
+      if (!signal?.aborted) toast.error("Could not load marketplace data");
     }
-  };
+  }, []);
 
-  const handleBuy = async (productId) => {
-    try {
-      await api.post(`/orders/${productId}`);
-      toast.success("Order placed successfully!");
-      fetchUserOrders();
-    } catch (error) {
-      toast.error(error.response?.data?.message || "Error placing order");
-    }
-  };
+  useRequestEffect(fetchCategories);
+
+  useRequestEffect(fetchProducts);
+
+  useRequestEffect(useCallback(signal => {
+    if (user) void fetchUserOrders(signal);
+  }, [fetchUserOrders, user]));
+
+  const handleBuy = productId => { window.location.assign("/product/" + productId); };
 
   const handleDelete = async (productId) => {
   try {
@@ -118,12 +100,13 @@ function Products() {
             type="text"
             placeholder="Search for textbooks, electronics, and more..."
             value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
+            maxLength={100}
+            onChange={(e) => { setKeyword(e.target.value); setPage(1); }}
           />
         </div>
         <select
           value={category}
-          onChange={(e) => setCategory(e.target.value)}
+          onChange={(e) => { setCategory(e.target.value); setPage(1); }}
           className="search-dropdown"
         >
           <option value="">All Categories</option>
@@ -171,7 +154,7 @@ function Products() {
               <Link to={`/product/${product._id}`} className="card-img-container">
                 {product.image ? (
                   <img
-                    src={`http://localhost:5000/${product.image}`}
+                    src={assetUrl(product.image)}
                     alt={product.product_name}
                     className="card-img"
                   />
@@ -212,6 +195,8 @@ function Products() {
                       <button disabled className="btn w-full btn-danger" style={{ opacity: 1, cursor: 'not-allowed' }}>
                         Sold Out
                       </button>
+                    ) : !user.emailVerified ? (
+                      <Link to="/profile" className="btn btn-secondary w-full">Verify email</Link>
                     ) : product.seller?._id === user._id ? (
                       <div className="flex gap-2 w-full">
                         <Link

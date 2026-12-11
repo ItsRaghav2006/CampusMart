@@ -1,233 +1,117 @@
 const User = require("../models/User");
-const bcrypt = require("bcryptjs");
-const jwt = require("jsonwebtoken");
-const sendEmail = require("../utils/sendEmail");
+const Product = require("../models/Product");
+const Order = require("../models/Order");
+const { ApiError } = require("../middleware/errors");
+const { withImage, removeManaged } = require("../services/images");
+const identity = require("../services/identity");
 
-
-// Register
 exports.registerUser = async (req, res) => {
-  try {
-    const { name, email, password } = req.body;
-
-    //Validate email format
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-    if (!emailRegex.test(email)) {
-      return res.status(400).json({
-        message: "Please enter a valid email address"
-      });
-    }
-
-    //Check if user already exists
-    const userExists = await User.findOne({ email });
-
-    if (userExists) {
-      return res.status(400).json({
-        message: "User already exists"
-      });
-    }
-
-    //Hash password
-    const hashedPassword = await bcrypt.hash(password, 10);
-
-    //Create user
-    const user = await User.create({
-      name,
-      email,
-      password: hashedPassword
-    });
-
-    //Send welcome email
-    const welcomeHTML = `
-      <div style="font-family:Arial; background:#f4f6f8; padding:40px;">
-        <div style="max-width:600px; margin:auto; background:white; padding:30px; border-radius:10px; text-align:center;">
-          
-          <h2 style="color:#4CAF50;">Welcome to CampusMart 🎉</h2>
-
-          <p>Hello <b>${name}</b>,</p>
-
-          <p>Your account has been successfully created.</p>
-
-          <p>You can now buy and sell products within your campus marketplace.</p>
-
-          <a href="http://localhost:5173/products"
-            style="display:inline-block;
-            margin-top:20px;
-            background:#4CAF50;
-            color:white;
-            padding:12px 25px;
-            text-decoration:none;
-            border-radius:5px;">
-            Explore Products
-          </a>
-
-          <p style="margin-top:30px; font-size:12px; color:gray;">
-            CampusMart Marketplace
-          </p>
-
-        </div>
-      </div>
-    `;
-
-    await sendEmail(
-      email,
-      "Welcome to CampusMart 🎉",
-      welcomeHTML
-    );
-
-    //Send response (without password)
-    res.status(201).json({
-      message: "User registered successfully",
-      user: {
-        _id: user._id,
-        name: user.name,
-        email: user.email
-      }
-    });
-
-  } catch (error) {
-    res.status(500).json({ message: error.message });
+  const { name, email, password, campus } = req.body;
+  const { config } = req.app.locals;
+  if (await User.exists({ email }).collation({ locale: "en", strength: 2 })) {
+    throw new ApiError(409, "CONFLICT", "Registration could not be completed. Try signing in or resetting your password.");
   }
+  const user = await User.create({ name, email, campus, password: await identity.hashPassword(password) });
+  await identity.sendIdentityLink(user, "verification", req);
+  res.status(201).json({ message: "Account created. Check your email for a verification link.", user: identity.publicUser(user, config) });
 };
 
-// Login
 exports.loginUser = async (req, res) => {
-  try {
-    const { email, password } = req.body;
-
-    const user = await User.findOne({ email });
-    if (!user) {
-      return res.status(400).json({ message: "User not found" });
-    }
-
-    const isMatch = await bcrypt.compare(password, user.password);
-    if (!isMatch) {
-      return res.status(400).json({ message: "Invalid password" });
-    }
-
-    const token = jwt.sign(
-      { id: user._id, role: user.role },
-      process.env.JWT_SECRET,
-      { expiresIn: "1d" }
-    );
-
-    res.json({
-      message: "Login successful",
-      token,
-      user,
-    });
-
-  } catch (error) {
-    res.status(500).json({ message: error.message });
+  const { email, password } = req.body;
+  const { config } = req.app.locals;
+  const user = await identity.findByEmail(email, true);
+  if (!(await identity.comparePassword(password, user?.password))) {
+    throw new ApiError(401, "INVALID_CREDENTIALS", "Invalid email or password");
   }
+  res.json({ message: "Login successful", token: identity.issueSession(user, config.JWT_SECRET), user: identity.publicUser(user, config) });
 };
 
-// GET PROFILE
-exports.getUserProfile = async (req, res) => {
-  try {
-    const user = await User.findById(req.user._id).select("-password");
+exports.getUserProfile = (req, res) => res.json(identity.publicUser(req.user, req.app.locals.config));
 
-    if (!user) {
-      return res.status(404).json({ message: "User not found" });
-    }
-
-    res.json(user);
-
-  } catch (error) {
-    res.status(500).json({ message: error.message });
+exports.removeProfileImage = async (req, res) => {
+  const previous = req.user.profile_image;
+  if (previous) {
+    const result = await User.updateOne({_id:req.user._id, profile_image:previous}, {$set:{profile_image:""}});
+    if (!result.matchedCount) throw new ApiError(409,"PROFILE_CHANGED","Refresh your profile and try again.");
+    await removeManaged(req,previous);
   }
+  res.sendStatus(204);
 };
 
-
-// UPDATE PROFILE
 exports.updateUserProfile = async (req, res) => {
-  console.log("BODY:", req.body);
-console.log("FILE:", req.file);
-  try {
-    const user = await User.findById(req.user._id);
-
-    if (!user) {
-      return res.status(404).json({ message: "User not found" });
+  const { name, phone, password, currentPassword } = req.body;
+  const user = await User.findById(req.user._id).select("+password");
+  if (!user) throw new ApiError(401, "UNAUTHENTICATED", "Sign in again");
+  const fields = { ...(name !== undefined && { name }), ...(phone !== undefined && { phone }) };
+  if (password) {
+    if (!(await identity.comparePassword(currentPassword, user.password))) {
+      throw new ApiError(400, "INVALID_CURRENT_PASSWORD", "Current password is incorrect");
     }
-
-    user.name = req.body.name || user.name;
-    user.phone = req.body.phone || user.phone;
-
-    if (req.body.password) {
-      user.password = req.body.password;
-    }
-
-    if (req.file) {
-      user.profile_image = req.file.path;
-    }
-
-    const updatedUser = await user.save();
-
-    res.json({
-      message: "Profile updated successfully",
-      user: {
-        _id: updatedUser._id,
-        name: updatedUser.name,
-        email: updatedUser.email,
-        role: updatedUser.role,
-        profile_image: updatedUser.profile_image
-      }
-    });
-
-  } catch (error) {
-    res.status(500).json({ message: error.message });
+    fields.password = await identity.hashPassword(password);
   }
+  const updated = await withImage(req, user.profile_image, async image => {
+    if (image) fields.profile_image = image;
+    if (Object.keys(fields).length === 0) return user;
+    const record = await User.findOneAndUpdate(
+      { _id: user._id, ...(password && { password: user.password }), ...(image && { profile_image: user.profile_image || { $in: ["", null] } }) },
+      { $set: fields, ...(password && { $inc: { sessionVersion: 1 }, $unset: { resetHash: "", resetExpiresAt: "" } }) },
+      { returnDocument: "after", runValidators: true }
+    );
+    if (!record) throw new ApiError(409, "PROFILE_CHANGED", "Profile changed. Refresh and try again.");
+    return record;
+  });
+  res.json({ message: "Profile updated successfully", user: identity.publicUser(updated, req.app.locals.config), signInRequired: Boolean(password) });
 };
 
-// ADMIN - GET ALL USERS
+function requestLink(purpose) {
+  return async (req, res) => {
+    const user = await identity.findByEmail(req.body.email);
+    if (user && (purpose === "reset" || !user.emailVerifiedAt)) await identity.sendIdentityLink(user, purpose, req);
+    res.status(202).json({ message: "If the account is eligible, a link will be sent." });
+  };
+}
+
+exports.resendVerification = requestLink("verification");
+exports.requestPasswordReset = requestLink("reset");
+
+exports.verifyEmail = async (req, res) => {
+  await identity.consumeToken("verification", req.body.token, { $set: { emailVerifiedAt: new Date() } });
+  res.json({ message: "Email verified" });
+};
+
+exports.resetPassword = async (req, res) => {
+  await identity.consumeToken("reset", req.body.token, {
+    $set: { password: await identity.hashPassword(req.body.password) }, $inc: { sessionVersion: 1 }
+  });
+  res.json({ message: "Password reset. Sign in with your new password." });
+};
+
 exports.getAllUsers = async (req, res) => {
-  try {
-    const users = await User.find()
-      .select("-password")
-      .sort({ createdAt: -1 });
-
-    res.json(users);
-
-  } catch (error) {
-    res.status(500).json({ message: error.message });
-  }
+  const users = await User.find().sort({ createdAt: -1 });
+  res.json(users.map(user => identity.publicUser(user, req.app.locals.config)));
 };
 
 exports.deleteUser = async (req, res) => {
-  try {
-    const user = await User.findById(req.params.id);
-
-    if (!user) {
-      return res.status(404).json({ message: "User not found" });
-    }
-
-    if (req.user._id.toString() === req.params.id) {
-      return res.status(400).json({ message: "You cannot delete yourself" });
-    }
-
-    await user.deleteOne();
-
-    res.json({ message: "User deleted successfully" });
-
-  } catch (error) {
-    res.status(500).json({ message: error.message });
+  const user = await User.findById(req.params.id);
+  if (!user) throw new ApiError(404, "NOT_FOUND", "User not found");
+  if (user.id === req.user.id) throw new ApiError(400, "SELF_DELETE", "You cannot delete yourself");
+  if (user.role === "admin") throw new ApiError(403, "ADMIN_PROTECTED", "Administrator accounts cannot be deleted here");
+  if (await Product.exists({ seller: user._id }) || await Order.exists({ buyer: user._id })) {
+    throw new ApiError(409, "USER_IN_USE", "User has listings or orders");
   }
+  if (!(await User.deleteOne({ _id: user._id, role: "student" })).deletedCount) {
+    throw new ApiError(409, "PROFILE_CHANGED", "User changed. Refresh and try again.");
+  }
+  await removeManaged(req, user.profile_image);
+  res.json({ message: "User deleted successfully" });
 };
 
 exports.makeAdmin = async (req, res) => {
-  try {
-    const user = await User.findById(req.params.id);
-
-    if (!user) {
-      return res.status(404).json({ message: "User not found" });
-    }
-
-    user.role = "admin";
-    await user.save();
-
-    res.json({ message: "User promoted to admin" });
-
-  } catch (error) {
-    res.status(500).json({ message: error.message });
+  const user = await User.findById(req.params.id);
+  if (!user) throw new ApiError(404, "NOT_FOUND", "User not found");
+  if (!identity.isVerified(user, req.app.locals.config)) {
+    throw new ApiError(409, "EMAIL_UNVERIFIED", "The user must verify their email first");
   }
+  await User.updateOne({ _id: user._id }, { $set: { role: "admin" } }, { runValidators: true });
+  res.json({ message: "User promoted to admin" });
 };

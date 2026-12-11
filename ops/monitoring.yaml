@@ -1,0 +1,19 @@
+services:
+  prometheus:
+    restart: unless-stopped
+    image: prom/prometheus:v3.13.7@sha256:51c6c8c4b7866c76507995b1a16559e32ea8e96a75f77aba60d681ff40a973b9
+    profiles: [monitoring]
+    volumes: ["./ops/prometheus.yml:/etc/prometheus/prometheus.yml:ro","./ops/rules.yml:/etc/prometheus/rules.yml:ro","prom-data:/prometheus"]
+    ports: ["127.0.0.1:9196:9090"]
+  grafana:
+    restart: unless-stopped
+    image: grafana/grafana:12.4.17@sha256:dd99fc996790aa7d70afa503d81df867f5be799277f5b63386a3e94b6f17181b
+    profiles: [monitoring]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?required}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes: ["./ops/grafana:/etc/grafana/provisioning:ro","./ops/dashboard.json:/dashboards/campus.json:ro","graf-data:/var/lib/grafana"]
+    ports: ["127.0.0.1:3196:3000"]
+volumes:
+  prom-data:
+  graf-data:

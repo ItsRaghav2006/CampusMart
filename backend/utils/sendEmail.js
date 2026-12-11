@@ -1,26 +1,7 @@
-const nodemailer = require("nodemailer");
+const { createMailer } = require("../services/mail");
+const { loadConfig } = require("../config/env");
 
-const transporter = nodemailer.createTransport({
-  service: "gmail",
-  auth: {
-    user: process.env.EMAIL_USER,
-    pass: process.env.EMAIL_PASS
-  }
-});
-
-const sendEmail = async (to, subject, html) => {
-  try {
-    await transporter.sendMail({
-      from: `"CampusMart" <${process.env.EMAIL_USER}>`,
-      to,
-      subject,
-      html
-    });
-
-    console.log("Email sent successfully");
-  } catch (error) {
-    console.error("Email error:", error);
-  }
+// Legacy callers share the configured transport and its development recipient restriction.
+module.exports = async function sendEmail(to, subject, html) {
+  return createMailer(loadConfig())({to, subject, html, text:subject});
 };
-
-module.exports = sendEmail;

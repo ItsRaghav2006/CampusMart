@@ -1,41 +1,46 @@
-import { useEffect, useState } from "react";
+import ListingEditor from "../components/ListingEditor";
+import { useCallback, useState } from "react";
+import { useRequestEffect } from "../api/useRequestEffect";
 import { useParams, useNavigate } from "react-router-dom";
-import api from "../api/axios";
+import api,{assetUrl} from "../api/axios";
 import { toast } from "react-toastify";
+import {useQuery} from "../api/useQuery";
 
 function EditProduct() {
 
   const { id } = useParams();
   const navigate = useNavigate();
+  const [image,setImage]=useState(null), [existing,setExisting]=useState("");
+  const categories=useQuery("/categories").data||[];
 
   const [form, setForm] = useState({
   product_name: "",
   price: "",
   description: "",
-  product_condition: "new",
-  meeting_location: ""
+  product_condition: "new", deliveryEnabled: false, deliveryFeeMinor: 0,
+  meeting_location: "", category:""
 });
 
-  useEffect(() => {
-    fetchProduct();
-  }, []);
-
-  const fetchProduct = async () => {
+  const fetchProduct = useCallback(async (signal) => {
     try {
-      const res = await api.get(`/products/${id}`);
+      const res = await api.get(`/products/${id}`, { signal });
 
       setForm({
         product_name: res.data.product_name,
         price: res.data.price,
-        description: res.data.description,
-        product_condition: res.data.product_condition,
-        meeting_location: res.data.meeting_location
+        description: res.data.description ?? "",
+        product_condition: res.data.product_condition, deliveryEnabled: res.data.deliveryEnabled || false, deliveryFeeMinor: res.data.deliveryFeeMinor || 0,
+        meeting_location: res.data.meeting_location,category:res.data.category?._id||""
       });
+      setExisting(res.data.image?assetUrl(res.data.image):"");
 
-    } catch (error) {
+    } catch {
+      if (signal?.aborted) return;
       toast.error("Failed to load product");
     }
-  };
+  }, [id]);
+
+  useRequestEffect(fetchProduct);
 
   const handleChange = (e) => {
     setForm({ ...form, [e.target.name]: e.target.value });
@@ -45,120 +50,24 @@ function EditProduct() {
     e.preventDefault();
 
     try {
-      await api.put(`/products/${id}`, form);
+      const fields={...form,...(!form.category&&{category:undefined})};
+      if(image){
+        const payload=new FormData();
+        for(const [key,value] of Object.entries(fields))if(value!==undefined)payload.append(key,value);
+        payload.append("image",image);
+        await api.put(`/products/${id}`,payload);
+      }else await api.put(`/products/${id}`, fields);
 
       toast.success("Product updated successfully");
 
       navigate("/");
 
     } catch (error) {
-      toast.error("Error updating product");
+      toast.error(error.response?.data?.message || "Error updating product");
     }
   };
 
- return (
-
-  <div className="container mt-10 flex justify-center">
-    <div className="glass-panel w-full max-w-md p-6">
-
-  <h2 className="text-center mb-6 text-2xl font-semibold">
-    Edit Product
-  </h2>
-
-  <form onSubmit={handleSubmit} className="space-y-4">
-
-    <div className="form-group">
-      <label>Product Name</label>
-      <input
-        name="product_name"
-        value={form.product_name}
-        onChange={handleChange}
-        placeholder="Product Name"
-        className="w-full"
-      />
-    </div>
-
-    <div className="form-group">
-      <label>Price (₹)</label>
-      <input
-        name="price"
-        type="number"
-        value={form.price}
-        onChange={handleChange}
-        placeholder="Price"
-        className="w-full"
-      />
-    </div>
-
-    <div className="form-group">
-      <label>Description</label>
-      <textarea
-        name="description"
-        value={form.description}
-        onChange={handleChange}
-        placeholder="Description"
-        rows="4"
-        className="w-full"
-      />
-    </div>
-
-    <div className="form-group">
-      <label>Condition</label>
-      <select
-        name="product_condition"
-        value={form.product_condition}
-        onChange={handleChange}
-        className="w-full"
-      >
-        <option value="new">New</option>
-        <option value="used">Used</option>
-      </select>
-    </div>
-    <div className="form-group">
-      <label>Meeting Location</label>
-
-      <select
-        name="meeting_location"
-        value={form.meeting_location}
-        onChange={handleChange}
-      >
-        <option value="Library Entrance">Library Entrance</option>
-        <option value="Main Canteen">Main Canteen</option>
-        <option value="Fruit Canteen">Fruit Canteen</option>
-        <option value="Boat Club">Boat Club</option>
-        <option value="Kiosk Cafe">Kiosk Cafe</option>
-      </select>
-    </div>
-
-    <div className="flex gap-3 mt-6">
-
-    <button
-      type="button"
-      onClick={() => navigate(-1)}
-      className="btn btn-secondary flex-1"
-      style={{ padding: "0.7rem" }}
-    >
-      Cancel
-    </button>
-
-    <button
-      type="submit"
-      className="btn btn-success flex-1"
-      style={{ padding: "0.7rem" }}
-    >
-      Update Product
-    </button>
-
-  </div>
-
-  </form>
-</div>
-
-  </div>
-);
-
+    return <ListingEditor mode="edit" form={form} setForm={setForm} categories={categories} image={image} setImage={setImage} onChange={handleChange} onSubmit={handleSubmit} existing={existing} listingId={id} onCancel={()=>navigate(-1)}/>;
 }
 
 export default EditProduct;
-
-
